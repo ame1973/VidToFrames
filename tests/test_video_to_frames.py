@@ -243,6 +243,9 @@ class ExtractionTests(unittest.TestCase):
         )
         times = [0, 0.05, 0.9, 1, 1.01, 1.15, 1.2, 1.39, 1.8]
         frames = list(vtf.iter_frames(clip, timestamps=times))
+        samples = list(vtf.iter_frame_samples(clip, timestamps=times))
+        self.assertEqual([round(f.time_ms) for f in samples], [0, 100, 900, 1000, 1200, 1400, 1800])
+        self.assertTrue(all(f.time_source == "timestamp" for f in samples))
         self.assertEqual([i for i, _ in frames], [0, 1, 9, 10, 11, 12, 14])
         count = vtf.extract_frames(
             clip,
@@ -490,6 +493,59 @@ class ExtractionTests(unittest.TestCase):
                 vtf.extract_frames(self.video, self.output, height=2**31 - 1)
             resize.assert_not_called()
         self.assertFalse(self.dest.exists())
+
+    def test_sample_metadata_matches_filtered_stream_and_rgb_resize(self):
+        options = dict(
+            start_seconds=0.04,
+            end_seconds=0.7,
+            frame_interval=2,
+            width=16,
+            color_order="rgb",
+            min_change=0.11,
+            max_frames=3,
+        )
+        expected = list(vtf.iter_frames(self.video, **options))
+        actual = list(vtf.iter_frame_samples(self.video, **options))
+        self.assertEqual(len(actual), 3)
+        for sample, (i, image) in zip(actual, expected, strict=True):
+            self.assertIsInstance(sample, vtf.FrameSample)
+            self.assertEqual(sample.index, i)
+            self.assertAlmostEqual(sample.time_ms, i * 40)
+            self.assertIn(sample.time_source, ("timestamp", "fps"))
+            np.testing.assert_array_equal(sample.image, image)
+
+    def test_samples_track_clock_fallback_and_missing_time(self):
+        for fps, source, last in [(25, "fps", 110), (0, "unavailable", None)]:
+            with patch.object(cv2, "VideoCapture") as capture:
+                cap = capture.return_value
+                cap.grab.side_effect = [True] * 4
+                cap.get.side_effect = [500, 530, 530, fps]
+                cap.retrieve.return_value = True, np.zeros((2, 2, 3), np.uint8)
+                samples = vtf.iter_frame_samples(self.video, frame_indices=[1, 3])
+                capture.assert_not_called()
+                first = next(samples)
+                self.assertEqual((first.time_ms, first.time_source), (30, "timestamp"))
+                self.assertEqual(cap.grab.call_count, 2)
+                final = next(samples)
+                self.assertEqual((final.time_ms, final.time_source), (last, source))
+                samples.close()
+                cap.release.assert_called_once()
+
+    def test_samples_require_time_only_for_time_selection(self):
+        for options in ({}, dict(timestamps=[0]), dict(end_seconds=1), dict(interval_seconds=1)):
+            with patch.object(cv2, "VideoCapture") as capture:
+                cap = capture.return_value
+                cap.get.return_value = float("nan")
+                cap.grab.side_effect = [True, False]
+                cap.retrieve.return_value = True, np.zeros((2, 2, 3), np.uint8)
+                frames = vtf.iter_frame_samples(self.video, **options)
+                if options:
+                    with self.assertRaises(OSError):
+                        next(frames)
+                else:
+                    (sample,) = frames
+                    self.assertEqual((sample.time_ms, sample.time_source), (None, "unavailable"))
+                cap.release.assert_called_once()
 
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
@@ -1173,6 +1229,7 @@ class ExtractionTests(unittest.TestCase):
 
         expected = {
             "iter_frames": ["video_path", "frame_interval"],
+            "iter_frame_samples": ["video_path", "frame_interval"],
             "extract_frames": ["video_path", "output_dir", "frame_interval"],
             "process_video_directory": ["video_dir", "output_dir", "frame_interval"],
             "iter_video_results": ["video_dir", "output_dir", "frame_interval"],

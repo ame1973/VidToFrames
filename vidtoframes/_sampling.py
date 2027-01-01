@@ -99,7 +99,8 @@ class Sampling:
 class Clock:
     """Normalize source times to frame zero and switch to FPS on broken timestamps."""
 
-    def __init__(self):
+    def __init__(self, *, optional=False):
+        self.optional = optional
         self.origin = self.last = self.step = None
         self.ticks = 0
 
@@ -115,6 +116,8 @@ class Clock:
                 if not math.isfinite(fps) or fps <= 0:
                     raise OSError("Time sampling needs advancing timestamps or a valid FPS")
                 self.step = 1000 / fps
+                if not math.isfinite(self.step):
+                    raise OSError("Invalid frame duration")
         if self.step is not None:
             # Avoid accumulating floating-point error on long recordings.
             base = self.last - self.origin if self.last is not None else 0.0
@@ -129,12 +132,14 @@ class Clock:
         return timestamp - self.origin
 
 
-def _candidates(cap, options: Sampling, bar, need_time, on_eof):
+def _candidates(cap, options: Sampling, bar, clock, on_eof):
     """Yield (index, image, optional milliseconds), retrieving only matching frames."""
     targets = options.targets
     time_range = options.start_seconds is not None or options.end_seconds is not None
     timed = options.interval_seconds is not None
-    clock = Clock() if need_time or time_range or timed or options.timestamps is not None else None
+    requires_time = time_range or timed or options.timestamps is not None
+    if requires_time and clock is None:
+        clock = Clock()
     interval = options.interval
     period = max((options.interval_seconds or 0) * 1000, 1e-6)
     start = (options.start_seconds or 0) * 1000
@@ -147,7 +152,14 @@ def _candidates(cap, options: Sampling, bar, need_time, on_eof):
         index += 1
         if bar is not None:
             bar.update(index + 1)
-        ms = clock.read(cap) if clock else None
+        try:
+            ms = clock.read(cap) if clock else None
+        except (OSError, cv2.error):
+            if requires_time or not clock.optional:
+                raise
+            # A broken clock must not change frame-based selection. Once
+            # lost, we cannot reconstruct the original time origin reliably.
+            clock = ms = None
         now = ms + 1e-6 if clock else 0
         if now >= end:
             break
@@ -218,11 +230,9 @@ def _previews(candidates, parallel):
         yield pending[0], pending[1].result()
 
 
-def sample_frames(
-    cap, options: Sampling, bar=None, *, need_time=False, parallel=False, on_eof=None
-):
+def sample_frames(cap, options: Sampling, bar=None, *, clock=None, parallel=False, on_eof=None):
     """Keep streaming and limited reads exact, even when filtering rejects frames."""
-    candidates = _candidates(cap, options, bar, need_time, on_eof)
+    candidates = _candidates(cap, options, bar, clock, on_eof)
     threshold = options.threshold
     if threshold is None:
         yield from candidates

@@ -22,7 +22,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from ._sampling import Sampling, sample_frames
+from ._sampling import Clock, Sampling, sample_frames
 
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
 
@@ -260,7 +260,7 @@ def video_info(video_path: str | Path) -> VideoInfo:
 
 
 @contextmanager
-def _open_frames(video, options, progress=False, *, need_time=False, parallel=False, on_eof=None):
+def _open_frames(video, options, progress=False, *, clock=None, parallel=False, on_eof=None):
     with _capture(video) as cap:
         bar = None
         if progress:
@@ -282,9 +282,7 @@ def _open_frames(video, options, progress=False, *, need_time=False, parallel=Fa
                     options.max_frames,
                 )
             bar = _Progress(total)
-        frames = sample_frames(
-            cap, options, bar, need_time=need_time, parallel=parallel, on_eof=on_eof
-        )
+        frames = sample_frames(cap, options, bar, clock=clock, parallel=parallel, on_eof=on_eof)
         completed = False
         try:
             with closing(frames):
@@ -366,6 +364,16 @@ def _validate_options(image_format, jpeg_quality, workers):
         raise ValueError("JPEG quality must be an integer from 0 to 100")
 
 
+@dataclass(frozen=True, eq=False)
+class FrameSample:
+    """Selected source frame with time relative to the first decoded frame."""
+
+    index: int
+    time_ms: float | None
+    time_source: Literal["timestamp", "fps", "unavailable"]
+    image: NDArray[np.uint8]
+
+
 def iter_frames(
     video_path: str | Path,
     frame_interval: int | None = None,
@@ -403,15 +411,66 @@ def iter_frames(
         min_change,
         scene_threshold,
     )
+    yield from _iter_images(video_path, options, width, height, resize_mode, color_order)
+
+
+def iter_frame_samples(
+    video_path: str | Path,
+    frame_interval: int | None = None,
+    *,
+    interval_seconds: float | None = None,
+    start_frame: int = 0,
+    max_frames: int | None = None,
+    start_seconds: float | None = None,
+    end_seconds: float | None = None,
+    frame_indices: Sequence[int] | None = None,
+    timestamps: Sequence[float] | None = None,
+    min_change: float | None = None,
+    scene_threshold: float | None = None,
+    width: int | None = None,
+    height: int | None = None,
+    resize_mode: str = "fit",
+    color_order: Literal["bgr", "rgb"] = "bgr",
+) -> Generator[FrameSample, None, None]:
+    """Yield images and relative milliseconds using the same rules as iter_frames.
+
+    time_source is "timestamp" for reported times, "fps" for estimates or
+    "unavailable" for missing times. Time-based sampling requires a clock.
+    Exhaust or close the generator to release the video.
+    """
+    options = Sampling(
+        frame_interval,
+        interval_seconds,
+        start_frame,
+        max_frames,
+        start_seconds,
+        end_seconds,
+        frame_indices,
+        timestamps,
+        min_change,
+        scene_threshold,
+    )
+    yield from _iter_images(
+        video_path, options, width, height, resize_mode, color_order, Clock(optional=True)
+    )
+
+
+def _iter_images(video_path, options, width, height, resize_mode, color_order, clock=None):
     resize = _Resize(width, height, resize_mode)
     if color_order not in ("bgr", "rgb"):
         raise ValueError("color_order must be bgr or rgb")
-    with _open_frames(_video_path(video_path), options) as frames:
-        for index, frame, _ in frames:
+    # Iterator previews are synchronous, so the clock still belongs to
+    # the yielded frame even when the change filter skipped candidates.
+    with _open_frames(_video_path(video_path), options, clock=clock) as frames:
+        for index, frame, ms in frames:
             image = resize.apply(frame)
             if color_order == "rgb":
                 image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-            yield index, image
+            if clock is None:
+                yield index, image
+            else:
+                source = "fps" if clock.step is not None else "timestamp"
+                yield FrameSample(index, ms, "unavailable" if ms is None else source, image)
 
 
 def extract_frames(
@@ -514,7 +573,7 @@ def _prepare_export(
             video,
             options,
             progress,
-            need_time=need_time,
+            clock=Clock() if need_time else None,
             parallel=workers > 1,
             on_eof=check_length if announce else None,
         ) as frames:

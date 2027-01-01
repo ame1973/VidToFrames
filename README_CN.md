@@ -198,6 +198,7 @@ Python 中选择大量等间隔目标时，可用 `frame_indices=range(0, 100000
 
 | 函数 | 结果 |
 | --- | --- |
+| `iter_frame_samples` | 源帧号、时间、时间来源和图像 |
 | `iter_frames` | 按需返回源帧号和图像 |
 | `extract_frames` | 单视频保存的图片数 |
 | `process_video_directory` | 批处理失败的视频数 |
@@ -231,6 +232,17 @@ with closing(iter_frames("clip.mp4", frame_interval=1)) as frames:
             print(index)
             break
 ```
+
+### 读取帧时间
+
+```python
+from vidtoframes import iter_frame_samples
+
+for sample in iter_frame_samples("clip.mp4", frame_indices=[0, 10, 20]):
+    print(sample.index, sample.time_ms, sample.time_source, sample.image.shape)
+```
+
+从 1.2.0 起，`FrameSample` 提供相对源视频第 0 帧的毫秒数。`timestamp` 表示使用解码器报告的时间戳。时间戳停止递增后，`fps` 表示从最后有效时间开始按帧率估算。两者均不可用时，按帧号读取返回 `None` 和 `unavailable`，按时间采样仍会抛出 `OSError`。参数及关闭方式与 `iter_frames` 一致。只需帧号和图像时继续用 `iter_frames`，可省去时间查询。
 
 ### 导出图片
 

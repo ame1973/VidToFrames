@@ -196,6 +196,7 @@ Import the functions below and `VideoInfo`, `VideoResult`, `VIDEO_EXTENSIONS` an
 
 | Function | Result |
 | --- | --- |
+| `iter_frame_samples` | Source indices, times, time sources and images |
 | `iter_frames` | Stream of source indices and images |
 | `extract_frames` | Number of saved images for one video |
 | `process_video_directory` | Number of failed videos |
@@ -229,6 +230,17 @@ with closing(iter_frames("clip.mp4", frame_interval=1)) as frames:
             print(index)
             break
 ```
+
+### Read frame times
+
+```python
+from vidtoframes import iter_frame_samples
+
+for sample in iter_frame_samples("clip.mp4", frame_indices=[0, 10, 20]):
+    print(sample.index, sample.time_ms, sample.time_source, sample.image.shape)
+```
+
+Added in 1.2.0. Each `FrameSample` reports milliseconds since source frame zero. `timestamp` uses the decoder clock. If it stops advancing, `fps` marks estimates from the last valid time. Without either source, frame-based requests return `None` and `unavailable`. Time-based requests still raise `OSError` if no clock is available. Options and generator lifetime match `iter_frames`. Use that simpler iterator to skip clock queries when selecting by frame number.
 
 ### Export images
 
