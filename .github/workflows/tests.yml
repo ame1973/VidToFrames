@@ -44,7 +44,8 @@ jobs:
       - run: python -m pip check
       - run: vidtoframes --help
       - name: Verify installed package outside the source import path
+        working-directory: ${{ runner.temp }}
         run: |
           python -I -m vidtoframes --version
           python -I -c "from importlib.metadata import version; import vidtoframes as v; assert v.__version__ == version('vidtoframes')"
-          python -I -m unittest discover -s tests -v
+          python -I -m unittest discover -s "${{ github.workspace }}/tests" -v

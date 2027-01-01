@@ -66,7 +66,7 @@ python -m build
 python -m twine check --strict dist/*
 ```
 
-The build creates a source archive and builds the wheel from it. In a fresh environment, run `python -m pip install <wheel-path>` with the actual path under `dist/`, then `python -m pip check` and `python -I -m unittest discover -s tests -v`. Isolated mode keeps the checkout off the import path. Manual release previews for development versions use the Unreleased section.
+The build creates a source archive and builds the wheel from it. In a fresh environment, run `python -m pip install <wheel-path>` with the actual path under `dist/`, then `python -m pip check`. From outside the checkout run `python -I -m unittest discover -s <absolute-path-to-tests> -v` using the tests from the same version. This also keeps the source tree off the import path of CLI subprocesses. Manual release previews for development versions use the Unreleased section.
 
 ### Build a single executable
 
