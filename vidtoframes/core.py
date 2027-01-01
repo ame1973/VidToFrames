@@ -13,6 +13,7 @@ from pathlib import Path
 from string import Formatter
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from typing import Literal
 
 import cv2
 import numpy as np
@@ -303,8 +304,9 @@ def iter_frames(
     width: int | None = None,
     height: int | None = None,
     resize_mode: str = "fit",
+    color_order: Literal["bgr", "rgb"] = "bgr",
 ) -> Generator[tuple[int, NDArray[np.uint8]], None, None]:
-    """Yield (zero-based source index, BGR image) pairs without writing files.
+    """Yield (source index, image) pairs in BGR order by default or RGB on request.
 
     Use [start_seconds, end_seconds) or strictly increasing absolute
     frame_indices or timestamps (seconds). Missing targets raise OSError.
@@ -324,9 +326,14 @@ def iter_frames(
         scene_threshold,
     )
     resize = _Resize(width, height, resize_mode)
+    if color_order not in ("bgr", "rgb"):
+        raise ValueError("color_order must be bgr or rgb")
     with _open_frames(_video_path(video_path), options) as frames:
         for index, frame, _ in frames:
-            yield index, resize.apply(frame)
+            image = resize.apply(frame)
+            if color_order == "rgb":
+                image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+            yield index, image
 
 
 def extract_frames(

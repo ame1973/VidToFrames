@@ -191,6 +191,8 @@ for index, image in iter_frames("clip.mp4", interval_seconds=0.5, width=640):
     print(index, image.shape, image.mean())
 ```
 
+若下游库需要 RGB，请使用 `iter_frames("clip.mp4", color_order="rgb")`。只对选中且缩放后的帧转换颜色顺序，默认值为 `"bgr"`。
+
 每次迭代返回从 0 开始的**源帧号**和一张 NumPy `uint8` 图像。数组形状为（高、宽、通道数），颜色通道顺序为 OpenCV 使用的 BGR。程序按需读取，不编码、不写图片。例如设置 `start_frame=3, frame_interval=4, max_frames=3`，视频足够长时会得到第 3、7、11 帧。采样和缩放规则与命令行一致。
 
 第一次迭代时才会校验参数并打开视频。遍历完成或读取出错时会释放视频。如果可能提前退出循环，请用 `contextlib.closing` 确保及时关闭。

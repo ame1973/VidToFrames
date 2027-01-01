@@ -10,6 +10,8 @@
 
 - Optionally filter near duplicates or sample abrupt visual changes with small color previews.
 
+- Request RGB arrays from `iter_frames` while keeping BGR as the default.
+
 ## 0.2.0 - 2027-01-01
 
 ### Python library / Python 依赖包

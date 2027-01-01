@@ -193,6 +193,8 @@ for index, image in iter_frames("clip.mp4", interval_seconds=0.5, width=640):
 
 Each item contains the zero-based **source frame index** and a NumPy `uint8` image in OpenCV BGR order (height, width, channels). The generator reads on demand without encoding or saving images. For example, `start_frame=3, frame_interval=4, max_frames=3` selects indices 3, 7 and 11 if available. Sampling and resizing follow the CLI rules.
 
+For libraries that expect RGB, use `iter_frames("clip.mp4", color_order="rgb")`. Conversion runs only on selected frames after resizing. The default is `"bgr"`.
+
 Validation and opening happen on the first iteration. Exhaustion and read errors release the video. If you may stop early, use `contextlib.closing`.
 
 ```python

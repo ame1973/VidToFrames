@@ -742,3 +742,16 @@ class ExtractionTests(unittest.TestCase):
     def test_boolean_dimensions_are_invalid(self):
         with self.assertRaises(ValueError):
             next(vtf.iter_frames(self.video, width=True))
+
+    def test_rgb_stream_is_contiguous_and_opt_in(self):
+        bgr = np.full((4, 6, 3), [10, 20, 30], np.uint8)
+        with patch.object(cv2, "VideoCapture") as capture:
+            capture.return_value.retrieve.return_value = True, bgr
+            for order, channels in [("bgr", [10, 20, 30]), ("rgb", [30, 20, 10])]:
+                frames = list(vtf.iter_frames(self.video, width=3, color_order=order, max_frames=1))
+                image = frames[0][1]
+                self.assertEqual(image.shape, (2, 3, 3))
+                self.assertTrue(image.flags.c_contiguous)
+                self.assertEqual(image[0, 0].tolist(), channels)
+        with self.assertRaises(ValueError):
+            next(vtf.iter_frames(self.video, color_order="other"))
