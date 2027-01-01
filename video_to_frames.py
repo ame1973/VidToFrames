@@ -1,49 +1,175 @@
-import cv2
-import os
+"""Extract numbered images from local videos using OpenCV."""
+
+import sys
+from collections import Counter, deque
+from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import perf_counter
 
-def extract_frames(video_path, output_dir, frame_interval=10):
-    # Create output directory
-    video_name = Path(video_path).stem
-    frames_dir = Path(output_dir) / video_name
-    frames_dir.mkdir(parents=True, exist_ok=True)
-    
-    # Open video
-    cap = cv2.VideoCapture(str(video_path))
-    frame_count = 0
-    saved_count = 0
-    
-    while True:
-        ret, frame = cap.read()
-        if not ret:
-            break
-            
-        # Save image every 10 frames
-        if frame_count % frame_interval == 0:
-            output_path = frames_dir / f"frame_{saved_count:04d}.jpg"
-            cv2.imwrite(str(output_path), frame)
-            saved_count += 1
-            
-        frame_count += 1
-    
-    cap.release()
-    return saved_count
+import cv2
 
-def process_video_directory(video_dir, output_dir):
-    video_dir = Path(video_dir)
-    output_dir = Path(output_dir)
-    
-    # Supported video formats
-    video_extensions = ('.mp4', '.avi', '.mov', '.mkv')
-    
-    for video_file in video_dir.glob('*'):
-        if video_file.suffix.lower() in video_extensions:
-            print(f"Processing video: {video_file.name}")
-            frames_saved = extract_frames(video_file, output_dir)
-            print(f"Saved {frames_saved} frames")
+VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
+
+
+def _write_image(path, frame, params):
+    # Python handles Unicode filenames even on Windows builds of OpenCV.
+    ok, encoded = cv2.imencode(path.suffix, frame, params)
+    if not ok:
+        raise OSError(f"Could not encode {path.name}")
+    with path.open("xb") as stream:
+        stream.write(encoded)
+
+
+def _sample_frames(cap, start_frame, interval):
+    index = 0
+    next_index = start_frame
+    while cap.grab():
+        if index == next_index:
+            ok, frame = cap.retrieve()
+            if not ok or frame is None:
+                raise OSError(f"Could not decode frame {index}")
+            yield frame
+            next_index += interval
+        index += 1
+
+
+def _save_frames(frames, staging, image_format, jpeg_quality, workers):
+    params = [cv2.IMWRITE_JPEG_QUALITY, jpeg_quality] if image_format == "jpg" else []
+    count = 0
+    pending = deque()
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for frame in frames:
+            path = staging / f"frame_{count:04d}.{image_format}"
+            if workers == 1:
+                _write_image(path, frame, params)
+            else:
+                pending.append(pool.submit(_write_image, path, frame, params))
+                # Bound memory even if the disk is slower than the decoder.
+                if len(pending) >= workers + 1:
+                    pending.popleft().result()
+            count += 1
+        for task in pending:
+            task.result()
+    return count
+
+
+def _validate_options(frame_interval, start_frame, max_frames, image_format, jpeg_quality, workers):
+    for name, value in (
+        ("interval", frame_interval),
+        ("workers", workers),
+        ("max-frames", max_frames if max_frames is not None else 1),
+    ):
+        if not isinstance(value, int) or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    if not isinstance(start_frame, int) or start_frame < 0:
+        raise ValueError("start-frame must be a non-negative integer")
+    if image_format not in {"jpg", "png"}:
+        raise ValueError("format must be jpg or png")
+    if not isinstance(jpeg_quality, int) or not 0 <= jpeg_quality <= 100:
+        raise ValueError("JPEG quality must be an integer from 0 to 100")
+
+
+def extract_frames(
+    video_path: str | Path,
+    output_dir: str | Path,
+    frame_interval: int = 10,
+    *,
+    start_frame: int = 0,
+    max_frames: int | None = None,
+    image_format: str = "jpg",
+    jpeg_quality: int = 95,
+    workers: int = 4,
+    overwrite: bool = False,
+) -> int:
+    """Save sampled frames under output_dir/<stem> and return the image count.
+
+    Source and output numbering both start at zero. Raise ValueError for
+    invalid options and OSError or cv2.error for input/output failures.
+    """
+    _validate_options(frame_interval, start_frame, max_frames, image_format, jpeg_quality, workers)
+    video = Path(video_path)
+    if not video.is_file():
+        raise FileNotFoundError(f"Video file not found: {video}")
+    if video.stem in {".", ".."}:
+        raise OSError(f"Invalid video name: {video.name}")
+    destination = Path(output_dir) / video.stem
+    if destination.is_symlink():
+        raise OSError(f"Output directory is a symbolic link: {destination}")
+    if destination.exists() and not overwrite:
+        raise FileExistsError(f"{destination} already exists. Use -o or --overwrite.")
+
+    cap = cv2.VideoCapture(str(video))
+    try:
+        if not cap.isOpened():
+            raise OSError(f"Could not open video: {video}")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        # Stage on the same filesystem. Failed encodes leave old outputs intact.
+        with TemporaryDirectory(dir=destination.parent) as tmp:
+            staging = Path(tmp)
+            frames = _sample_frames(cap, start_frame, frame_interval)
+            count = _save_frames(
+                islice(frames, max_frames), staging, image_format, jpeg_quality, workers
+            )
+            if not count:
+                raise OSError(f"No readable frame at index {start_frame}")
+
+            if overwrite and destination.exists():
+                for path in staging.iterdir():
+                    path.replace(destination / path.name)
+            else:
+                staging.rename(destination)
+            return count
+    finally:
+        cap.release()
+
+
+def process_video_directory(
+    video_dir: str | Path,
+    output_dir: str | Path,
+    frame_interval: int = 10,
+    *,
+    recursive: bool = False,
+    **options,
+) -> int:
+    """Process a directory or one video. Return the number of failed inputs."""
+    source = Path(video_dir)
+    if source.is_dir():
+        paths = source.rglob("*") if recursive else source.iterdir()
+        videos = sorted(
+            (p for p in paths if p.suffix.lower() in VIDEO_EXTENSIONS and p.is_file()),
+            key=lambda p: (len(p.parts), p),
+        )
+        if not videos:
+            raise FileNotFoundError(f"No supported videos in {source}")
+        root = source
+    elif source.is_file():
+        videos = [source]
+        root = source.parent
+    else:
+        raise FileNotFoundError(f"Input not found: {source}")
+
+    targets = [Path(output_dir) / p.relative_to(root).with_suffix("") for p in videos]
+    counts = Counter(str(target).casefold() for target in targets)
+    failures = total = 0
+    started = perf_counter()
+    for video, target in zip(videos, targets):
+        print(f"Processing {video}", flush=True)
+        try:
+            if counts[str(target).casefold()] > 1:
+                raise FileExistsError(f"Multiple videos map to {target}. Rename one.")
+            saved = extract_frames(video, target.parent, frame_interval, **options)
+        except (OSError, cv2.error) as exc:
+            failures += 1
+            print(f"Error: {video}: {exc}", file=sys.stderr)
+            continue
+        total += saved
+        print(f"Saved {saved} frames to {target}")
+    elapsed = perf_counter() - started
+    print(f"{len(videos)} video(s), {failures} failed, {total} frames in {elapsed:.2f}s")
+    return failures
+
 
 if __name__ == "__main__":
-    video_directory = "video"  # Directory containing videos
-    output_directory = "frames"  # Directory for output frames
-    
-    process_video_directory(video_directory, output_directory) 
+    sys.exit(int(process_video_directory("video", "frames") > 0))
