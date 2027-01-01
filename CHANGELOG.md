@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+## 0.1.1 - 2027-01-01
+
+### Single-file downloads / 单文件下载
+
+Download **one executable** from **Assets**. Python and OpenCV are built in. You can move the file on its own. The old v0.1.0 downloads still need their original `_internal` folder.
+
+在 **Assets** 中下载对应平台的**单个可执行文件**即可。新版内置 Python 和 OpenCV，可独立移动，无需手动解压。若继续使用 v0.1.0，请保留旧版的 `_internal` 目录。
+
+| Platform / 平台 | File / 下载文件 |
+| --- | --- |
+| Windows x64 | `vidtoframes-v0.1.1-windows-x64.exe` |
+| macOS Apple Silicon | `vidtoframes-v0.1.1-macos-arm64` |
+| macOS Intel | `vidtoframes-v0.1.1-macos-x64` |
+| Linux x64 (Ubuntu 24.04) | `vidtoframes-v0.1.1-linux-x64` |
+
+Open a terminal in the download folder. To follow the examples, rename the file to `vidtoframes.exe` on Windows or `vidtoframes` on macOS and Linux.
+
+在下载目录打开终端。使用下列示例前，请将文件重命名为 `vidtoframes.exe`（Windows）或 `vidtoframes`（macOS 和 Linux）。
+
+**Windows PowerShell**
+
+```powershell
+.\vidtoframes.exe --version
+.\vidtoframes.exe "C:\Videos\clip.mp4" --interval-seconds 0.5
+```
+
+**macOS / Linux**
+
+```sh
+chmod +x ./vidtoframes
+./vidtoframes --version
+./vidtoframes "/path/to/clip.mp4" --interval-seconds 0.5
+```
+
+The CLI unpacks its runtime in temporary storage at startup. Windows and macOS may warn about missing publisher signatures or notarization. See the [English guide](https://github.com/ame1973/VidToFrames/blob/v0.1.1/README.md) for SHA-256 verification.
+
+启动时程序会自动将运行依赖解包到系统临时目录。Windows 版未做发布者签名，macOS 版未做开发者签名和公证，系统可能会提示安全警告。SHA-256 校验方法见[中文指南](https://github.com/ame1973/VidToFrames/blob/v0.1.1/README_CN.md)。
+
 ## 0.1.0 - 2027-01-01
 
 VidToFrames turns local videos into numbered JPEG or PNG files. Sample by frame or time, resize the images and process entire folders in one command.

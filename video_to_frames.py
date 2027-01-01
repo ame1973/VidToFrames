@@ -13,7 +13,7 @@ from time import perf_counter
 
 import cv2
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
 
