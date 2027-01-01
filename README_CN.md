@@ -34,6 +34,7 @@ vidtoframes --help
 | 处理 `video/` 下的视频，每 10 帧取 1 张 | `vidtoframes` |
 | 逐帧导出 PNG | `vidtoframes clip.mp4 -i 1 -f png -o stills` |
 | 每 500 毫秒保存一张图片 | `vidtoframes clip.mp4 --interval-seconds 0.5 -o samples` |
+| 导出 640 × 640 的图片并保持画面比例 | `vidtoframes clip.mp4 --width 640 --height 640 --resize-mode pad -o squares` |
 | 包括子目录，每个视频最多取 12 张预览图 | `vidtoframes "my videos" -r -i 60 --max-frames 12 -o previews` |
 | 减小 JPG 文件体积，使用单线程写入 | `vidtoframes clip.mp4 --jpeg-quality 80 -j 1 -o compact` |
 
@@ -51,6 +52,8 @@ vidtoframes --help
 | `--max-frames` | 不限 | 每个视频最多保存的图片数，须为正整数 |
 | `-f`、`--format` | `jpg` | 图片格式，可选 `jpg` 或 `png` |
 | `--jpeg-quality` | `95` | JPG 质量，范围为 0 到 100，输出 PNG 时忽略 |
+| `--width`、`--height` | 原始尺寸 | 输出宽度和高度，单位为像素，须为正整数 |
+| `--resize-mode` | `fit` | 缩放模式，可选 `fit`、`pad`、`stretch` |
 | `-j`、`--workers` | `4` | 图片编码和写入线程数，设为 `1` 时串行处理 |
 | `-r`、`--recursive` | 关闭 | 扫描子目录并保留相对路径 |
 | `--overwrite` | 关闭 | 允许替换已有输出目录中的同名图片 |
@@ -60,6 +63,18 @@ vidtoframes --help
 每 30 帧取一张用 `-i 30`，每秒取一张用 `--interval-seconds 1`。按时间抽帧时，程序将 `--start-frame` 指定的帧作为时间零点，每次选取到达或超过目标时间的第一帧。即使视频时间戳一次跨过多个采样点，同一帧也只保存一次。
 
 程序优先使用视频时间戳，支持可变帧率。时间戳缺失或不再递增时，改用视频报告的帧率估算后续时间。两者都不可用时，请改用按帧号抽取。
+
+### 调整图片尺寸
+
+只指定 `--width 640` 或 `--height 360` 时，图片会等比缩小或放大。同时指定宽高时可以选择缩放模式。以 1920 × 1080 的视频和 640 × 640 的目标尺寸为例。
+
+| 模式 | 输出尺寸 | 处理方式 |
+| --- | --- | --- |
+| `fit` | 640 × 360 | 等比缩放，完整保留画面，宽高均不超出指定范围 |
+| `pad` | 640 × 640 | 将 640 × 360 的画面居中，上下补黑边 |
+| `stretch` | 640 × 640 | 拉伸至目标尺寸，画面比例会改变 |
+
+`pad` 和 `stretch` 都需要同时指定宽高。程序在编码 JPG 或 PNG 前完成缩放，省略宽高时保留原始分辨率。
 
 ## 输出目录和重复运行
 
@@ -86,6 +101,7 @@ from video_to_frames import extract_frames, process_video_directory
 
 count = extract_frames("clip.mp4", "stills", 5, image_format="png", max_frames=20)
 samples = extract_frames("clip.mp4", "samples", interval_seconds=0.5)
+tiles = extract_frames("clip.mp4", "tiles", width=640, height=640, resize_mode="pad")
 failed = process_video_directory("video", "batch", frame_interval=30, recursive=True)
 ```
 

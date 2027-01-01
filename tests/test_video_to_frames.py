@@ -203,11 +203,11 @@ class ExtractionTests(unittest.TestCase):
         shutil.copyfile(self.video, bad)
         write = vtf._write_image
 
-        def fail_once(path, frame, params):
+        def fail_once(path, frame, params, resize):
             if not failures:
                 failures.append(path)
                 raise OSError("disk full")
-            write(path, frame, params)
+            write(path, frame, params, resize)
 
         failures = []
         with patch.object(vtf, "_write_image", side_effect=fail_once):
@@ -245,6 +245,56 @@ class ExtractionTests(unittest.TestCase):
             )
             self.assertEqual(encode.call_args.args[2], [cv2.IMWRITE_JPEG_QUALITY, 72])
 
+    def test_resize_preserves_aspect_ratio_and_supports_exact_sizes(self):
+        for options, expected in [
+            ({"width": 32}, (24, 32)),
+            ({"height": 96}, (96, 128)),
+            ({"width": 32, "height": 32}, (24, 32)),
+            ({"width": 1, "height": 1}, (1, 1)),
+            ({"width": 17, "height": 32, "resize_mode": "stretch"}, (32, 17)),
+        ]:
+            with self.subTest(options=options):
+                count = vtf.extract_frames(
+                    self.video, self.output, workers=1, overwrite=True, **options
+                )
+                self.assertEqual(count, 3)
+                image = cv2.imread(str(self.dest / "frame_0001.jpg"))
+                self.assertEqual(image.shape[:2], expected)
+
+    def test_time_sampling_with_centered_padding(self):
+        code = self.cli(
+            self.video,
+            "-o",
+            self.output,
+            "--interval-seconds",
+            "0.4",
+            "--width",
+            32,
+            "--height",
+            33,
+            "--resize-mode",
+            "pad",
+            "-f",
+            "png",
+        )
+        self.assertEqual(code, 0)
+        image = cv2.imread(str(self.dest / "frame_0001.png"))
+        self.assertEqual(image.shape, (33, 32, 3))
+        self.assertFalse(image[:4].any())
+        self.assertFalse(image[-5:].any())
+        self.assertAlmostEqual(image[4:-5].mean(), 100, delta=2)
+
+    def test_resize_skips_unchanged_dimensions(self):
+        with patch.object(cv2, "resize") as resize:
+            vtf.extract_frames(self.video, self.output, width=64)
+            resize.assert_not_called()
+
+    def test_exact_modes_require_both_dimensions(self):
+        for mode in ("pad", "stretch"):
+            with self.assertRaises(ValueError):
+                vtf.extract_frames(self.video, self.output, width=20, resize_mode=mode)
+        self.assertFalse(self.output.exists())
+
     def test_no_input_and_empty_directory(self):
         missing = self.root / "missing"
         self.assertEqual(self.cli(missing, "-o", self.output), 1)
@@ -261,6 +311,9 @@ class ExtractionTests(unittest.TestCase):
             ("-j", -1),
             ("--start-frame", -1),
             ("--max-frames", 0),
+            ("--width", 0),
+            ("--height", -10),
+            ("--resize-mode", "pad"),
             ("-f", "gif"),
             ("--jpeg-quality", 101),
         ]:

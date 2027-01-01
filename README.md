@@ -34,6 +34,7 @@ The existing `python -m pip install -r requirements.txt` command also installs t
 | Save every tenth frame of each video directly inside `video/` | `vidtoframes` |
 | Export every frame as PNG | `vidtoframes clip.mp4 -i 1 -f png -o stills` |
 | Save one image every 500 ms | `vidtoframes clip.mp4 --interval-seconds 0.5 -o samples` |
+| Export 640 × 640 images without distortion | `vidtoframes clip.mp4 --width 640 --height 640 --resize-mode pad -o squares` |
 | Make up to 12 previews per video, including subdirectories | `vidtoframes "my videos" -r -i 60 --max-frames 12 -o previews` |
 | Reduce JPEG size and use a single writer | `vidtoframes clip.mp4 --jpeg-quality 80 -j 1 -o compact` |
 
@@ -51,6 +52,8 @@ You can also run `python video_to_frames.py` from the repository root with the s
 | `--max-frames` | Unlimited | Positive limit on images saved per video |
 | `-f`, `--format` | `jpg` | `jpg` or `png` |
 | `--jpeg-quality` | `95` | JPEG quality from 0 to 100. Ignored for PNG |
+| `--width`, `--height` | Original size | Positive output dimensions in pixels |
+| `--resize-mode` | `fit` | `fit`, `pad` or `stretch` |
 | `-j`, `--workers` | `4` | Image encoding and writing threads. Use `1` for serial processing |
 | `-r`, `--recursive` | Off | Scan subdirectories and preserve their relative paths |
 | `--overwrite` | Off | Replace matching image files in existing output directories |
@@ -60,6 +63,18 @@ You can also run `python video_to_frames.py` from the repository root with the s
 Use `-i 30` for every 30th frame or `--interval-seconds 1` for one image per second. With time sampling, the frame at `--start-frame` sets time zero. For each target time, the first frame at or after it is saved. A gap spanning several targets yields only one image. A source frame is never repeated.
 
 The sampler follows video timestamps, including variable frame rates. If timestamps are missing or stop advancing, it estimates the remaining times from the reported FPS. If both are unavailable, use frame-based sampling.
+
+### Resizing
+
+Use `--width 640` or `--height 360` to scale proportionally, including upscaling. With both dimensions, choose a mode. The table shows a 1920 × 1080 source and a 640 × 640 target.
+
+| Mode | Output | Behavior |
+| --- | --- | --- |
+| `fit` | 640 × 360 | Keep the entire image within the bounds |
+| `pad` | 640 × 640 | Center the 640 × 360 image on black |
+| `stretch` | 640 × 640 | Fill the target, changing the aspect ratio |
+
+Both `pad` and `stretch` require width and height. Resizing applies to JPEG and PNG before encoding. Omit both dimensions for the original resolution.
 
 ## Files and reruns
 
@@ -86,6 +101,7 @@ from video_to_frames import extract_frames, process_video_directory
 
 count = extract_frames("clip.mp4", "stills", 5, image_format="png", max_frames=20)
 samples = extract_frames("clip.mp4", "samples", interval_seconds=0.5)
+tiles = extract_frames("clip.mp4", "tiles", width=640, height=640, resize_mode="pad")
 failed = process_video_directory("video", "batch", frame_interval=30, recursive=True)
 ```
 

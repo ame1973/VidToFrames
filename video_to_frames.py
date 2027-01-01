@@ -5,6 +5,7 @@ import math
 import sys
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,9 +16,55 @@ import cv2
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
 
 
-def _write_image(path, frame, params):
+@dataclass(frozen=True)
+class _Resize:
+    width: int | None
+    height: int | None
+    mode: str
+
+    def __post_init__(self):
+        for size in (self.width, self.height):
+            if size is not None and (not isinstance(size, int) or size < 1):
+                raise ValueError("width and height must be positive integers")
+        if self.mode not in {"fit", "pad", "stretch"}:
+            raise ValueError("resize-mode must be fit, pad or stretch")
+        if self.mode != "fit" and (self.width is None or self.height is None):
+            raise ValueError(f"{self.mode} requires both width and height")
+
+    def apply(self, frame):
+        if self.width is None and self.height is None:
+            return frame
+        h, w = frame.shape[:2]
+        if self.mode == "stretch":
+            width, height = self.width, self.height
+        else:
+            scale = min(
+                self.width / w if self.width else math.inf,
+                self.height / h if self.height else math.inf,
+            )
+            width, height = max(1, round(w * scale)), max(1, round(h * scale))
+
+        if (width, height) != (w, h):
+            method = cv2.INTER_AREA if width <= w and height <= h else cv2.INTER_LINEAR
+            frame = cv2.resize(frame, (width, height), interpolation=method)
+        if self.mode == "pad":
+            dx, dy = self.width - width, self.height - height
+            if dx or dy:
+                frame = cv2.copyMakeBorder(
+                    frame,
+                    dy // 2,
+                    dy - dy // 2,
+                    dx // 2,
+                    dx - dx // 2,
+                    cv2.BORDER_CONSTANT,
+                    value=0,
+                )
+        return frame
+
+
+def _write_image(path, frame, params, resize):
     # Python handles Unicode filenames even on Windows builds of OpenCV.
-    ok, encoded = cv2.imencode(path.suffix, frame, params)
+    ok, encoded = cv2.imencode(path.suffix, resize.apply(frame), params)
     if not ok:
         raise OSError(f"Could not encode {path.name}")
     with path.open("xb") as stream:
@@ -74,7 +121,7 @@ def _sample_frames(cap, start_frame, interval, interval_seconds):
         index += 1
 
 
-def _save_frames(frames, staging, image_format, jpeg_quality, workers):
+def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize):
     params = [cv2.IMWRITE_JPEG_QUALITY, jpeg_quality] if image_format == "jpg" else []
     count = 0
     pending = deque()
@@ -82,9 +129,9 @@ def _save_frames(frames, staging, image_format, jpeg_quality, workers):
         for frame in frames:
             path = staging / f"frame_{count:04d}.{image_format}"
             if workers == 1:
-                _write_image(path, frame, params)
+                _write_image(path, frame, params, resize)
             else:
-                pending.append(pool.submit(_write_image, path, frame, params))
+                pending.append(pool.submit(_write_image, path, frame, params, resize))
                 # Bound memory even if the disk is slower than the decoder.
                 if len(pending) >= workers + 1:
                     pending.popleft().result()
@@ -131,13 +178,17 @@ def extract_frames(
     max_frames: int | None = None,
     image_format: str = "jpg",
     jpeg_quality: int = 95,
+    width: int | None = None,
+    height: int | None = None,
+    resize_mode: str = "fit",
     workers: int = 4,
     overwrite: bool = False,
 ) -> int:
     """Save sampled frames under output_dir/<stem> and return the image count.
 
     Default to every tenth frame. Alternatively, interval_seconds uses
-    timestamps relative to start_frame. Raise ValueError for
+    timestamps relative to start_frame. Optional width and height fit the
+    image proportionally unless resize_mode is pad or stretch. Raise ValueError for
     invalid options and OSError or cv2.error for input/output failures.
     """
     _validate_options(
@@ -149,6 +200,7 @@ def extract_frames(
         workers,
         interval_seconds,
     )
+    resize = _Resize(width, height, resize_mode)
     video = Path(video_path)
     if not video.is_file():
         raise FileNotFoundError(f"Video file not found: {video}")
@@ -170,7 +222,7 @@ def extract_frames(
             staging = Path(tmp)
             frames = _sample_frames(cap, start_frame, frame_interval or 10, interval_seconds)
             count = _save_frames(
-                islice(frames, max_frames), staging, image_format, jpeg_quality, workers
+                islice(frames, max_frames), staging, image_format, jpeg_quality, workers, resize
             )
             if not count:
                 raise OSError(f"No readable frame at index {start_frame}")
@@ -259,6 +311,14 @@ def main(argv=None) -> int:
         "-f", "--format", choices=("jpg", "png"), default="jpg", help="image format"
     )
     parser.add_argument("--jpeg-quality", type=int, default=95, help="JPEG quality (0-100)")
+    parser.add_argument("--width", type=int, help="output width in pixels")
+    parser.add_argument("--height", type=int, help="output height in pixels")
+    parser.add_argument(
+        "--resize-mode",
+        choices=("fit", "pad", "stretch"),
+        default="fit",
+        help="fit proportionally, pad with black or stretch to both dimensions",
+    )
     parser.add_argument(
         "-j",
         "--workers",
@@ -283,6 +343,7 @@ def main(argv=None) -> int:
             args.workers,
             args.interval_seconds,
         )
+        _Resize(args.width, args.height, args.resize_mode)
         failed = process_video_directory(
             args.input,
             args.output,
@@ -293,6 +354,9 @@ def main(argv=None) -> int:
             max_frames=args.max_frames,
             image_format=args.format,
             jpeg_quality=args.jpeg_quality,
+            width=args.width,
+            height=args.height,
+            resize_mode=args.resize_mode,
             workers=args.workers,
             overwrite=args.overwrite,
         )

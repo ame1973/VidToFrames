@@ -5,6 +5,7 @@
 ### Added
 
 - Time-based sampling with `--interval-seconds`, including fractional intervals and an FPS fallback.
+- Image resizing by width or height, with fit, centered padding and stretch modes.
 - Installable `vidtoframes` command with single-file input, recursive directory scans, start index, interval and per-video limits.
 - PNG output, JPEG quality control and configurable image writer threads.
 - WebM and M4V directory discovery, batch summaries and exit codes.
