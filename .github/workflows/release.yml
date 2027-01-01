@@ -109,3 +109,34 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
             --title "VidToFrames $GITHUB_REF_NAME" --notes-file notes.md artifacts/*
+
+  pypi:
+    needs: release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/vidtoframes/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: python-package
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+      - name: Match PyPI digests against both GitHub release packages
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for attempt in {1..12}; do
+            if curl -fsS --max-time 10 "https://pypi.org/pypi/vidtoframes/$version/json" -o metadata.json &&
+               jq -er '.urls[] | "\(.digests.sha256)  dist/\(.filename)"' metadata.json |
+                 sort | diff - <(sha256sum dist/* | sort); then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

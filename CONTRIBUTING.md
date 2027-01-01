@@ -47,7 +47,14 @@ Each implementation gets a warm-up and a fresh directory for every run. The scri
 
 1. Set `__version__` in `vidtoframes/__init__.py`. Setuptools and the bundled CLI read the same value. Move the release notes under a new `## X.Y.Z - YYYY-MM-DD` heading below Unreleased in `CHANGELOG.md`. Use the UTC release date and keep the notes readable on GitHub.
 2. Push the changes to `master` and wait for Tests. Run the [Release workflow](.github/workflows/release.yml) manually on that commit to preview the release notes and inspect the build artifacts without publishing.
-3. Once the preview passes, create an annotated tag with `git tag -a vX.Y.Z -m "VidToFrames vX.Y.Z"` on the tested commit and push it with `git push origin vX.Y.Z`. The workflow checks the tag against the installed wheel, CLI and changelog. GitHub Releases receives the wheel, source distribution, four executables and `SHA256SUMS.txt`. Publishing to PyPI is separate.
+3. Once the preview passes, create an annotated tag with `git tag -a vX.Y.Z -m "VidToFrames vX.Y.Z"` on the tested commit and push it with `git push origin vX.Y.Z`. The workflow checks the tag against the installed wheel, CLI and changelog. GitHub Releases receives the wheel, source distribution, four executables and `SHA256SUMS.txt`.
+4. The isolated `pypi` job publishes the same wheel and source archive via [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) and compares both SHA-256 digests against PyPI. Check both jobs before announcing the release. Manual previews never publish.
+
+### Configure PyPI once
+
+Restrict the GitHub environment `pypi` to tags matching `v*.*.*`. For the first upload, add a [pending publisher](https://pypi.org/manage/account/publishing/) for project `vidtoframes`, owner `ame1973`, repository `VidToFrames`, workflow `release.yml`, environment `pypi`. For an existing project use its Publishing settings. No stored PyPI token is required.
+
+If PyPI fails after the GitHub release, fix the authorization or network problem and rerun **only the failed jobs** on the original tag run while artifacts are retained (7 days). Existing filenames are skipped on retry and both hashes must still match. Never move a released tag or replace a published file. If a digest differs, investigate before publishing a new version.
 
 ### Build the Python package
 
