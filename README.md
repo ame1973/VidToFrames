@@ -150,7 +150,7 @@ Use `--width 640` or `--height 360` to scale proportionally, including upscaling
 | `pad` | 640 × 640 | Center the 640 × 360 image on black |
 | `stretch` | 640 × 640 | Fill the target, changing the aspect ratio |
 
-Both `pad` and `stretch` require width and height. Resizing applies to JPEG and PNG before encoding. Omit both dimensions for the original resolution.
+Each requested or calculated dimension must be between 1 and 2,147,483,647 pixels. Available memory can impose much smaller limits. Both `pad` and `stretch` require width and height. Resizing applies to JPEG and PNG before encoding. Omit both dimensions for the original resolution.
 
 ### Progress and remaining time
 

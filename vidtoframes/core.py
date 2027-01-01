@@ -27,6 +27,9 @@ from ._sampling import Sampling, sample_frames
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
 
 
+_MAX_DIMENSION = 2**31 - 1
+
+
 @dataclass(frozen=True)
 class _Resize:
     width: int | None
@@ -35,8 +38,8 @@ class _Resize:
 
     def __post_init__(self):
         for size in (self.width, self.height):
-            if size is not None and (type(size) is not int or size < 1):
-                raise ValueError("width and height must be positive integers")
+            if size is not None and (type(size) is not int or not 1 <= size <= _MAX_DIMENSION):
+                raise ValueError(f"width and height must be integers from 1 to {_MAX_DIMENSION}")
         if self.mode not in {"fit", "pad", "stretch"}:
             raise ValueError("resize-mode must be fit, pad or stretch")
         if self.mode != "fit" and (self.width is None or self.height is None):
@@ -55,6 +58,8 @@ class _Resize:
             )
             width, height = max(1, round(w * scale)), max(1, round(h * scale))
 
+        if max(width, height) > _MAX_DIMENSION:
+            raise ValueError("scaled dimensions exceed the OpenCV size limit")
         if (width, height) != (w, h):
             method = cv2.INTER_AREA if width <= w and height <= h else cv2.INTER_LINEAR
             frame = cv2.resize(frame, (width, height), interpolation=method)

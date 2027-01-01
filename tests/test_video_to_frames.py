@@ -472,6 +472,21 @@ class ExtractionTests(unittest.TestCase):
         )
         self.assertFalse((self.root / "missing" / "clip").exists())
 
+    def test_resize_limits_before_capture_and_before_allocation(self):
+        with patch.object(cv2, "VideoCapture") as capture:
+            for size in (2**31, 10**400):
+                with self.assertRaises(ValueError):
+                    next(vtf.iter_frames(self.video, width=size))
+                with self.assertRaises(SystemExit) as error:
+                    self.cli(self.video, "--height", size)
+                self.assertEqual(error.exception.code, 2)
+            capture.assert_not_called()
+        with patch.object(cv2, "resize") as resize:
+            with self.assertRaisesRegex(ValueError, "scaled dimensions"):
+                vtf.extract_frames(self.video, self.output, height=2**31 - 1)
+            resize.assert_not_called()
+        self.assertFalse(self.dest.exists())
+
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
         cap = cv2.VideoCapture(str(self.video))
