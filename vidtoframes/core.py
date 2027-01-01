@@ -148,14 +148,54 @@ def _video_path(video_path: str | Path) -> Path:
     return video
 
 
+@dataclass(frozen=True)
+class VideoInfo:
+    """Reported stream properties. Unavailable values are None."""
+
+    width: int | None
+    height: int | None
+    fps: float | None
+    frame_count: int | None
+    duration_seconds: float | None
+
+
 @contextmanager
-def _open_frames(video, options, progress=False):
-    bar = None
-    completed = False
+def _capture(video):
     cap = cv2.VideoCapture(str(video))
     try:
         if not cap.isOpened():
             raise OSError(f"Could not open video: {video}")
+        yield cap
+    finally:
+        cap.release()
+
+
+def video_info(video_path: str | Path) -> VideoInfo:
+    """Read stream metadata without scanning frames. Duration is an estimate."""
+    with _capture(_video_path(video_path)) as cap:
+
+        def integer(key):
+            value = cap.get(key)
+            return int(value) if math.isfinite(value) and value >= 1 else None
+
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        if not math.isfinite(fps) or fps <= 0:
+            fps = None
+        count = integer(cv2.CAP_PROP_FRAME_COUNT)
+        duration = count / fps if count and fps else None
+        return VideoInfo(
+            integer(cv2.CAP_PROP_FRAME_WIDTH),
+            integer(cv2.CAP_PROP_FRAME_HEIGHT),
+            fps,
+            count,
+            duration if duration and math.isfinite(duration) else None,
+        )
+
+
+@contextmanager
+def _open_frames(video, options, progress=False):
+    with _capture(video) as cap:
+        bar = None
         if progress:
             if options.targets is not None:
                 last = options.targets[
@@ -174,12 +214,13 @@ def _open_frames(video, options, progress=False):
                 )
             bar = _Progress(total)
         frames = sample_frames(cap, options, bar)
-        yield islice(frames, options.max_frames)
-        completed = True
-    finally:
-        cap.release()
-        if bar is not None:
-            bar.finish(completed)
+        completed = False
+        try:
+            yield islice(frames, options.max_frames)
+            completed = True
+        finally:
+            if bar is not None:
+                bar.finish(completed)
 
 
 def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize):

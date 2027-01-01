@@ -112,6 +112,10 @@ Use the same keywords in Python, e.g. `iter_frames("clip.mp4", timestamps=[0.25,
 
 Explicit `frame_indices` or `timestamps` must be strictly increasing and non-negative. Use one list without intervals or ranges. Put the input before the list. Times landing on one frame yield it once. Reading stops at the last target or `max_frames`. Unreachable targets or an empty range raise `OSError`. Already yielded frames remain available, but a failed export publishes no images for that video.
 
+### Inspect a video
+
+Run `vidtoframes clip.mp4 --info` for one JSON object or call `from vidtoframes import video_info` and `video_info("clip.mp4")` for a frozen `VideoInfo`. The fields are `width`, `height`, `fps`, `frame_count` and `duration_seconds` (frame count divided by FPS). Missing values are `null` in JSON or `None` in Python. This reads metadata without scanning frames or exporting images. Duration can be inaccurate for variable frame rates.
+
 ### Resizing
 
 Use `--width 640` or `--height 360` to scale proportionally, including upscaling. With both dimensions, choose a mode. The table shows a 1920 × 1080 source and a 640 × 640 target.

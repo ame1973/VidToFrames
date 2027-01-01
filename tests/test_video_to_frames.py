@@ -1,6 +1,7 @@
 """Regression tests with tiny, generated videos. No external media required."""
 
 import io
+import json
 import shutil
 import subprocess
 import sys
@@ -575,3 +576,21 @@ class ExtractionTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as exc:
             self.cli(self.video, "--frame-indices", 1, 0)
         self.assertEqual(exc.exception.code, 2)
+
+    def test_video_info_matches_cli_without_export(self):
+        info = vtf.video_info(self.video)
+        self.assertEqual(info, vtf.VideoInfo(64, 48, 25, 23, 23 / 25))
+        self.assertEqual(self.cli(self.video, "--info", "-o", self.output), 0)
+        self.assertEqual(json.loads(self.stdout.getvalue()), vars(info))
+        self.assertFalse(self.output.exists())
+
+    def test_missing_properties_are_null_and_capture_is_closed(self):
+        with patch.object(cv2, "VideoCapture") as capture:
+            cap = capture.return_value
+            cap.get.side_effect = [0, float("nan"), -1, float("inf")]
+            self.assertEqual(
+                vtf.video_info(self.video), vtf.VideoInfo(None, None, None, None, None)
+            )
+            cap.grab.assert_not_called()
+            cap.release.assert_called_once()
+        self.assertEqual(self.cli(self.source, "--info"), 1)

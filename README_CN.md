@@ -112,6 +112,10 @@ Python 中使用下划线参数名，例如 `iter_frames("clip.mp4", timestamps=
 
 `frame_indices` 和 `timestamps` 只能选一个，列表必须非负、严格递增，不能与间隔或范围混用。命令行中把视频路径放在列表前面。多个时间点落在同一帧时只取一次。达到最后一个目标或 `max_frames` 上限后停止读取。目标越界或范围内没有帧会引发 `OSError`，迭代器已返回的帧仍可用，失败视频不会留下部分导出图片。
 
+### 查看视频信息
+
+运行 `vidtoframes clip.mp4 --info` 输出单个 JSON 对象，或在 Python 中用 `from vidtoframes import video_info` 导入后调用 `video_info("clip.mp4")` 获取只读的 `VideoInfo`。字段为 `width`、`height`、`fps`、`frame_count`、`duration_seconds`。不可用的值在 JSON 中为 `null`，在 Python 中为 `None`。只读元数据，不逐帧扫描或导出图片。时长由总帧数除以帧率估算，可变帧率视频可能有偏差。
+
 ### 调整图片尺寸
 
 只指定 `--width 640` 或 `--height 360` 时，图片会等比缩小或放大。同时指定宽高时可以选择缩放模式。以 1920 × 1080 的视频和 640 × 640 的目标尺寸为例。

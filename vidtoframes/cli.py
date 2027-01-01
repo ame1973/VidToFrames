@@ -1,17 +1,22 @@
 """Extract numbered images from local videos using OpenCV."""
 
 import argparse
+import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 from . import __version__
 from ._sampling import Sampling
-from .core import _Resize, _validate_options, process_video_directory
+from .core import _Resize, _validate_options, process_video_directory, video_info
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version=f"VidToFrames {__version__}")
+    parser.add_argument(
+        "--info", action="store_true", help="print one video's metadata as JSON and exit"
+    )
     parser.add_argument(
         "input",
         nargs="?",
@@ -83,6 +88,9 @@ def main(argv=None) -> int:
     )
     args = parser.parse_args(argv)
     try:
+        if args.info:
+            print(json.dumps(asdict(video_info(args.input)), allow_nan=False))
+            return 0
         selection = dict(
             frame_interval=args.interval,
             interval_seconds=args.interval_seconds,

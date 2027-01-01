@@ -4,6 +4,8 @@
 
 - Select a half-open time range, exact frame indices or timestamps from Python and the CLI. Stop reading at the last requested target.
 
+- Inspect video dimensions, frame rate, frame count and estimated duration with `video_info` or `--info`.
+
 ## 0.2.0 - 2027-01-01
 
 ### Python library / Python 依赖包
