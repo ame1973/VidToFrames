@@ -125,6 +125,12 @@ jobs:
         with:
           name: python-package
           path: dist
+      - name: Record distribution hashes before publishing generates attestations
+        run: |
+          set -o pipefail
+          version="${GITHUB_REF_NAME#v}"
+          sha256sum "dist/vidtoframes-$version-py3-none-any.whl" \
+            "dist/vidtoframes-$version.tar.gz" | sort > expected.sha256
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           skip-existing: true
@@ -134,7 +140,7 @@ jobs:
           for attempt in {1..12}; do
             if curl -fsS --max-time 10 "https://pypi.org/pypi/vidtoframes/$version/json" -o metadata.json &&
                jq -er '.urls[] | "\(.digests.sha256)  dist/\(.filename)"' metadata.json |
-                 sort | diff - <(sha256sum dist/* | sort); then
+                 sort | diff - expected.sha256; then
               exit 0
             fi
             sleep 5
