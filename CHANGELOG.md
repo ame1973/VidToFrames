@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 1.0.1
+
+- Preflight overwrite targets and attempt rollback after failed replacements. Keep recoverable backups if restoration fails.
+- Report OpenCV metadata errors on stderr with exit code 1.
+- Validate Python range targets in constant time. Add variable-rate MP4 coverage and compare read-only, PNG and filtered workloads.
+
+- 覆盖前检查目标文件，替换失败时尝试回滚。若恢复失败，保留备份并提示路径。
+- 读取视频信息遇到 OpenCV 异常时，向标准错误流报告并返回退出码 1。
+- Python 的 range 目标只需校验首尾。新增变帧率 MP4 回归测试和只读、PNG、画面筛选性能测试。
+
 ## 1.0.0 - 2027-01-01
 
 ### Install or upgrade / 安装或升级
