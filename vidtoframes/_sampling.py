@@ -58,6 +58,10 @@ class Sampling:
             raise ValueError("explicit targets cannot be combined with a start or end")
         if not isinstance(self.targets, Sequence) or not self.targets:
             raise ValueError("provide a non-empty sequence of targets")
+        # Snapshot mutable inputs before yielding control to the caller.
+        if not isinstance(self.targets, (tuple, range)):
+            key = "timestamps" if self.timestamps is not None else "frame_indices"
+            object.__setattr__(self, key, tuple(self.targets))
         previous = -1
         for target in self.targets:
             if self.timestamps is not None:
@@ -86,6 +90,7 @@ class Clock:
 
     def __init__(self):
         self.origin = self.last = self.step = None
+        self.ticks = 0
 
     def read(self, cap):
         if self.step is None:
@@ -100,7 +105,13 @@ class Clock:
                     raise OSError("Time sampling needs advancing timestamps or a valid FPS")
                 self.step = 1000 / fps
         if self.step is not None:
-            timestamp = 0.0 if self.last is None else self.last + self.step
+            # Avoid accumulating floating-point error on long recordings.
+            base = self.last - self.origin if self.last is not None else 0.0
+            if self.last is not None:
+                self.ticks += 1
+            else:
+                self.last = self.origin = 0.0
+            return base + self.ticks * self.step
         if self.origin is None:
             self.origin = timestamp
         self.last = timestamp
@@ -127,9 +138,6 @@ def sample_frames(cap, options: Sampling, bar=None, *, need_time=False):
         index += 1
         if bar is not None:
             bar.update(index + 1)
-        # An interval relative to start_frame does not require a clock before it.
-        if index < options.start_frame and not (need_time or time_range):
-            continue
         ms = clock.read(cap) if clock else None
         now = ms + 1e-6 if clock else 0
         if now >= end:

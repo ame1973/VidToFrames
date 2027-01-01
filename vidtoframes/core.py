@@ -31,7 +31,7 @@ class _Resize:
 
     def __post_init__(self):
         for size in (self.width, self.height):
-            if size is not None and (not isinstance(size, int) or size < 1):
+            if size is not None and (type(size) is not int or size < 1):
                 raise ValueError("width and height must be positive integers")
         if self.mode not in {"fit", "pad", "stretch"}:
             raise ValueError("resize-mode must be fit, pad or stretch")
@@ -279,11 +279,11 @@ def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize, t
 
 
 def _validate_options(image_format, jpeg_quality, workers):
-    if not isinstance(workers, int) or workers < 1:
+    if type(workers) is not int or workers < 1:
         raise ValueError("workers must be a positive integer")
     if image_format not in {"jpg", "png"}:
         raise ValueError("format must be jpg or png")
-    if not isinstance(jpeg_quality, int) or not 0 <= jpeg_quality <= 100:
+    if type(jpeg_quality) is not int or not 0 <= jpeg_quality <= 100:
         raise ValueError("JPEG quality must be an integer from 0 to 100")
 
 

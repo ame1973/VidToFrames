@@ -698,3 +698,47 @@ class ExtractionTests(unittest.TestCase):
             self.assertEqual([i for i, _ in vtf.iter_frames(self.video)], [0, 10, 20])
             norm.assert_not_called()
             resize.assert_not_called()
+
+    def test_explicit_targets_snapshot_caller_list(self):
+        indices = [0, 2]
+        frames = vtf.iter_frames(self.video, frame_indices=indices)
+        self.assertEqual(next(frames)[0], 0)
+        indices.clear()
+        self.assertEqual([i for i, _ in frames], [2])
+
+    def test_fps_fallback_does_not_accumulate_roundoff(self):
+        from vidtoframes._sampling import Clock
+
+        class Capture:
+            def get(self, key):
+                return 30 if key == cv2.CAP_PROP_FPS else float("nan")
+
+        clock = Clock()
+        cap = Capture()
+        for _ in range(216001):
+            ms = clock.read(cap)
+        self.assertAlmostEqual(ms, 7200000, places=7)
+
+    def test_mixed_clock_and_template_share_sampling_decisions(self):
+        for template in (None, "{frame}_{time_ms}"):
+            with patch.object(cv2, "VideoCapture") as capture:
+                cap = capture.return_value
+                cap.grab.side_effect = [True] * 6 + [False]
+                cap.get.side_effect = [500, 500, 25]
+                cap.retrieve.return_value = True, np.zeros((4, 4, 3), np.uint8)
+                self.assertEqual(
+                    vtf.extract_frames(
+                        self.video,
+                        self.output,
+                        start_frame=2,
+                        interval_seconds=0.1,
+                        filename_template=template,
+                        overwrite=True,
+                    ),
+                    2,
+                )
+        self.assertTrue((self.dest / "5_200.jpg").is_file())
+
+    def test_boolean_dimensions_are_invalid(self):
+        with self.assertRaises(ValueError):
+            next(vtf.iter_frames(self.video, width=True))
