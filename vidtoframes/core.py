@@ -7,7 +7,7 @@ import warnings
 from collections import Counter
 from collections.abc import Generator, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
@@ -255,7 +255,7 @@ def video_info(video_path: str | Path) -> VideoInfo:
 
 
 @contextmanager
-def _open_frames(video, options, progress=False, *, need_time=False):
+def _open_frames(video, options, progress=False, *, need_time=False, parallel=False):
     with _capture(video) as cap:
         bar = None
         if progress:
@@ -277,10 +277,11 @@ def _open_frames(video, options, progress=False, *, need_time=False):
                     options.max_frames,
                 )
             bar = _Progress(total)
-        frames = sample_frames(cap, options, bar, need_time=need_time)
+        frames = sample_frames(cap, options, bar, need_time=need_time, parallel=parallel)
         completed = False
         try:
-            yield islice(frames, options.max_frames)
+            with closing(frames):
+                yield islice(frames, options.max_frames)
             completed = True
         finally:
             if bar is not None:
@@ -491,7 +492,9 @@ def _prepare_export(
         if destination.exists() and not overwrite:
             raise FileExistsError(f"{destination} already exists. Use -o or --overwrite.")
 
-        with _open_frames(video, options, progress, need_time=need_time) as frames:
+        with _open_frames(
+            video, options, progress, need_time=need_time, parallel=workers > 1
+        ) as frames:
             destination.parent.mkdir(parents=True, exist_ok=True)
             # Stage on the same filesystem. Failed encodes leave old outputs intact.
             with TemporaryDirectory(dir=destination.parent) as tmp:

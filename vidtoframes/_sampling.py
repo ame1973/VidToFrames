@@ -3,6 +3,8 @@
 import math
 import sys
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import dataclass
 
 import cv2
@@ -127,7 +129,7 @@ class Clock:
         return timestamp - self.origin
 
 
-def sample_frames(cap, options: Sampling, bar=None, *, need_time=False):
+def _candidates(cap, options: Sampling, bar, need_time):
     """Yield (index, image, optional milliseconds), retrieving only matching frames."""
     targets = options.targets
     time_range = options.start_seconds is not None or options.end_seconds is not None
@@ -141,8 +143,6 @@ def sample_frames(cap, options: Sampling, bar=None, *, need_time=False):
     deadline = 0
     index = -1
     cursor = 0
-    threshold = options.threshold
-    previous = None
     while cap.grab():
         index += 1
         if bar is not None:
@@ -175,17 +175,7 @@ def sample_frames(cap, options: Sampling, bar=None, *, need_time=False):
         ok, frame = cap.retrieve()
         if not ok or frame is None:
             raise OSError(f"Could not decode frame {index}")
-        keep = True
-        if threshold is not None:
-            # Keep one small reference, independent of user edits to yielded frames.
-            preview = cv2.resize(frame, (32, 32), interpolation=cv2.INTER_AREA)
-            if previous is not None:
-                delta = cv2.norm(preview, previous, cv2.NORM_L1) / (255 * preview.size)
-                keep = delta >= threshold
-            if keep or options.scene_threshold is not None:
-                previous = preview
-        if keep:
-            yield index, frame, ms
+        yield index, frame, ms
         if targets is not None and cursor == len(targets):
             return
     if targets is not None:
@@ -194,3 +184,49 @@ def sample_frames(cap, options: Sampling, bar=None, *, need_time=False):
         if time_range:
             raise OSError("No readable frame in the requested time range")
         raise OSError(f"No readable frame at index {options.start_frame}")
+
+
+def _preview(frame):
+    return cv2.resize(frame, (32, 32), interpolation=cv2.INTER_AREA)
+
+
+# Scheduling a task per frame can cost more than resizing small images.
+_MIN_PREVIEW_PIXELS = 640 * 360
+
+
+def _previews(candidates, parallel):
+    for item in candidates:
+        if parallel and item[1].shape[0] * item[1].shape[1] >= _MIN_PREVIEW_PIXELS:
+            break
+        yield item, _preview(item[1])
+    else:
+        return
+
+    # Decode the next candidate while one thumbnail is being computed.
+    # Only the reader advances the capture and compares previews in order.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = item, pool.submit(_preview, item[1])
+        for item in candidates:
+            task = pool.submit(_preview, item[1])
+            yield pending[0], pending[1].result()
+            pending = item, task
+        yield pending[0], pending[1].result()
+
+
+def sample_frames(cap, options: Sampling, bar=None, *, need_time=False, parallel=False):
+    """Keep streaming and limited reads exact, even when filtering rejects frames."""
+    candidates = _candidates(cap, options, bar, need_time)
+    threshold = options.threshold
+    if threshold is None:
+        yield from candidates
+        return
+    previous = None
+    with closing(_previews(candidates, parallel and options.max_frames is None)) as previews:
+        for item, preview in previews:
+            keep = previous is None or (
+                cv2.norm(preview, previous, cv2.NORM_L1) / (255 * preview.size) >= threshold
+            )
+            if keep or options.scene_threshold is not None:
+                previous = preview
+            if keep:
+                yield item

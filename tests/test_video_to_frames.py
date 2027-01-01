@@ -341,6 +341,88 @@ class ExtractionTests(unittest.TestCase):
                 core._publish_directory(staging, self.dest)
             sleep.assert_not_called()
 
+    @patch("vidtoframes._sampling._MIN_PREVIEW_PIXELS", 1)
+    def test_parallel_previews_match_serial_exports_including_last_candidate(self):
+        for i, selection in enumerate(
+            (
+                dict(scene_threshold=0.03),
+                dict(min_change=0.11, frame_indices=[0, 1, 3, 4, 12, 20, 21]),
+                dict(scene_threshold=0.1, timestamps=[0, 0.04, 0.3, 0.68, 0.88]),
+                dict(min_change=0.7, frame_indices=[4]),
+            )
+        ):
+            expected = {f"{idx}.png" for idx, _ in vtf.iter_frames(self.video, **selection)}
+            outputs = []
+            for workers in (1, 4):
+                root = self.output / f"{i}-{workers}"
+                n = vtf.extract_frames(
+                    self.video,
+                    root,
+                    workers=workers,
+                    image_format="png",
+                    filename_template="{frame}",
+                    **selection,
+                )
+                self.assertEqual(n, len(expected))
+                outputs.append({p.name: p.read_bytes() for p in (root / "clip").iterdir()})
+            self.assertEqual(set(outputs[0]), expected)
+            self.assertEqual(outputs[0], outputs[1])
+
+    def test_preview_overlaps_decode_and_propagates_failure(self):
+        from threading import Event
+
+        from vidtoframes import _sampling
+
+        decoded = Event()
+        image = np.zeros((360, 640, 3), np.uint8)
+
+        def preview(frame):
+            self.assertTrue(decoded.wait(timeout=10))
+            raise cv2.error("thumbnail failed")
+
+        with (
+            patch.object(cv2, "VideoCapture") as capture,
+            patch.object(_sampling, "_preview", preview),
+        ):
+            cap = capture.return_value
+            cap.grab.side_effect = [True, True, False]
+
+            def second():
+                decoded.set()
+                return True, image
+
+            cap.retrieve.side_effect = lambda: (
+                second() if cap.retrieve.call_count == 2 else (True, image)
+            )
+            with self.assertRaisesRegex(cv2.error, "thumbnail failed"):
+                vtf.extract_frames(self.video, self.output, scene_threshold=0.1)
+            cap.release.assert_called_once()
+        self.assertFalse(self.dest.exists())
+
+    def test_filtered_limits_and_streams_do_not_prefetch(self):
+        from vidtoframes import _sampling
+
+        with (
+            patch.object(_sampling, "ThreadPoolExecutor") as pool,
+            patch.object(cv2, "VideoCapture") as capture,
+        ):
+            cap = capture.return_value
+            cap.grab.side_effect = [True, True]
+            cap.retrieve.return_value = True, np.zeros((360, 640, 3), np.uint8)
+            frames = vtf.iter_frames(self.video, scene_threshold=0.1)
+            next(frames)
+            frames.close()
+            self.assertEqual(cap.grab.call_count, 1)
+            vtf.extract_frames(self.video, self.output, scene_threshold=0.1, max_frames=1)
+            self.assertEqual(cap.grab.call_count, 2)
+            pool.assert_not_called()
+
+    def test_small_exports_use_synchronous_previews(self):
+        with patch("vidtoframes._sampling.ThreadPoolExecutor") as pool:
+            count = vtf.extract_frames(self.video, self.output, scene_threshold=0.03)
+            self.assertGreater(count, 1)
+            pool.assert_not_called()
+
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
         cap = cv2.VideoCapture(str(self.video))

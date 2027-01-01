@@ -180,7 +180,7 @@ With `vidtoframes video -r`, `video/day1/clip.mp4` becomes `frames/day1/clip/fra
 
 ## Performance and troubleshooting
 
-The reader advances sequentially and retrieves only selected frames. A bounded queue lets image writers work alongside the reader. Each completed write frees a slot, while filenames retain sampling order. Some codecs still need to decode intermediate frames. Large start indices can take time.
+The reader advances sequentially and retrieves only selected frames. A bounded queue lets image writers work alongside the reader. Each completed write frees a slot, while filenames retain sampling order. With change filtering, multiple writers and at least 230,400 pixels per frame, a background thread can prepare one preview while the reader advances. Comparisons stay in source order. The Python iterator, single-writer exports and exports with a frame limit keep synchronous previews to avoid reading ahead. Some codecs still need to decode intermediate frames. Large start indices can take time.
 
 - For fixed dimensions, the writer queue targets at most 128 MiB of raw input images and allows at least one frame. Decoding, previews, resizing and encoding require additional memory. For limited RAM, try `-j 1` or `-j 2`. More writers may help when image encoding dominates.
 - If no frames are saved, check the input path, video codec, output permissions and starting index. OpenCV can signal an early end of a damaged stream the same way as normal end of file. Check the reported count for important exports.
