@@ -46,10 +46,19 @@ Each implementation gets a warm-up and a fresh directory for every run. The scri
 ## Publish a release
 
 1. Set `__version__` in `video_to_frames.py`. Setuptools and the bundled CLI read the same value. Move the release notes under a new `## X.Y.Z - YYYY-MM-DD` heading below Unreleased in `CHANGELOG.md`. Use the UTC release date and keep the notes readable on GitHub.
-2. Push the changes to `master` and wait for Tests. Run the [Release workflow](.github/workflows/release.yml) manually on that commit to preview the release notes and download the bundles without publishing.
-3. Once the preview passes, create an annotated tag with `git tag -a vX.Y.Z -m "VidToFrames vX.Y.Z"` on the tested commit and push it with `git push origin vX.Y.Z`. The workflow rebuilds and checks all four archives, verifies the tag against the CLI and changelog, and publishes the files and SHA-256 checksums on GitHub.
+2. Push the changes to `master` and wait for Tests. Run the [Release workflow](.github/workflows/release.yml) manually on that commit to preview the release notes and inspect the build artifacts without publishing.
+3. Once the preview passes, create an annotated tag with `git tag -a vX.Y.Z -m "VidToFrames vX.Y.Z"` on the tested commit and push it with `git push origin vX.Y.Z`. The workflow rebuilds all four executables, verifies the tag against the CLI and changelog, and publishes the raw binaries and `SHA256SUMS.txt` on GitHub.
 
-The packaging jobs use isolated Python 3.12 environments with headless OpenCV. To reproduce a build, use a clean checkout and the build steps in the workflow for your platform. The smoke test unpacks the archive outside the checkout and verifies the version, MP4 decoding, resizing and JPEG/PNG output.
+### Build a single executable
+
+In a clean checkout, activate a separate Python 3.12 virtual environment on the target platform. The build uses headless OpenCV, so keep it separate from the development environment.
+
+```sh
+python -m pip install --only-binary=:all: -r scripts/requirements-build.txt
+python -m scripts.package
+```
+
+The [build script](scripts/package.py) uses PyInstaller `--onefile` and embeds the project and Python licenses and dependency metadata. It copies only the executable to an empty directory, checks its version, decodes an H.264 MP4, verifies resized JPEG and PNG frames and checks that the executable leaves no files beside it. The tested file is in `artifacts/`. Set the executable bit with `chmod +x` after downloading it on macOS or Linux.
 
 ## Submit a change
 

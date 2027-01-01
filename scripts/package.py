@@ -1,4 +1,4 @@
-"""Archive a PyInstaller directory and test the exact download in isolation."""
+"""Build and test a single-file download for the current platform."""
 
 import os
 import platform
@@ -16,14 +16,16 @@ import numpy as np
 from video_to_frames import __version__
 
 
-def smoke_test(archive, folder):
+def smoke_test(binary):
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
-        if archive.suffix == ".zip":
-            shutil.unpack_archive(archive, root)
-        else:
-            shutil.unpack_archive(archive, root, filter="data")
-        exe = root / folder / ("vidtoframes.exe" if os.name == "nt" else "vidtoframes")
+        # Copy only the executable, away from the build tree and any sidecars.
+        bin_dir = root / "download"
+        bin_dir.mkdir()
+        exe = bin_dir / binary.name
+        shutil.copyfile(binary, exe)
+        if os.name != "nt":
+            exe.chmod(0o755)
         version = subprocess.check_output([exe, "--version"], cwd=root, text=True)
         if version.strip() != f"VidToFrames {__version__}":
             raise RuntimeError(f"Unexpected executable version: {version}")
@@ -59,6 +61,17 @@ def smoke_test(archive, folder):
                 ):
                     raise RuntimeError(f"Unexpected frame: {path}")
 
+        if list(bin_dir.iterdir()) != [exe]:
+            raise RuntimeError("Unexpected files beside the executable")
+
+
+def python_license():
+    for base in (Path(sys.base_prefix), Path(sysconfig.get_path("stdlib"))):
+        path = base / "LICENSE.txt"
+        if path.is_file():
+            return path
+    raise RuntimeError("Missing Python license")
+
 
 def main():
     tag = f"v{__version__}"
@@ -67,23 +80,35 @@ def main():
 
     arch = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64"}[platform.machine().lower()]
     system = {"win32": "windows", "darwin": "macos", "linux": "linux"}[sys.platform]
-    folder = f"vidtoframes-{tag}-{system}-{arch}"
-    bundle = Path("dist") / folder
-    Path("dist/vidtoframes").rename(bundle)
-    for name in ("LICENSE", "README.md", "README_CN.md", "CHANGELOG.md", "CONTRIBUTING.md"):
-        shutil.copy2(name, bundle)
-    for base in (Path(sys.base_prefix), Path(sysconfig.get_path("stdlib"))):
-        if (base / "LICENSE.txt").is_file():
-            shutil.copy2(base / "LICENSE.txt", bundle / "PYTHON-LICENSE.txt")
-            break
-    else:
-        raise RuntimeError("Missing Python license")
-
-    archive = shutil.make_archive(
-        f"artifacts/{folder}", "zip" if os.name == "nt" else "gztar", "dist", folder
+    name = f"vidtoframes-{tag}-{system}-{arch}"
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "PyInstaller",
+            "--onefile",
+            "--noupx",
+            "--name",
+            name,
+            "--specpath",
+            "build",
+            "--distpath",
+            "artifacts",
+            "--add-data",
+            f"{Path('LICENSE').resolve()}:licenses/vidtoframes",
+            "--add-data",
+            f"{python_license()}:licenses/python",
+            "--copy-metadata",
+            "numpy",
+            "--copy-metadata",
+            "opencv-python-headless",
+            "video_to_frames.py",
+        ],
+        check=True,
     )
-    smoke_test(Path(archive), folder)
-    print(f"Verified {archive}")
+    binary = Path("artifacts") / (f"{name}.exe" if os.name == "nt" else name)
+    smoke_test(binary)
+    print(f"Verified {binary}")
 
 
 if __name__ == "__main__":
