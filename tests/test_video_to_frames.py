@@ -1,0 +1,220 @@
+"""Regression tests with tiny, generated videos. No external media required."""
+
+import io
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import cv2
+import numpy as np
+
+import video_to_frames as vtf
+
+
+class ExtractionTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.source = self.root / "video"
+        self.source.mkdir()
+        self.video = self.source / "clip.AVI"
+        self.output = self.root / "frames"
+        self.dest = self.output / "clip"
+        writer = cv2.VideoWriter(str(self.video), cv2.VideoWriter_fourcc(*"MJPG"), 25, (64, 48))
+        self.assertTrue(writer.isOpened(), "OpenCV needs MJPEG support for these tests")
+        try:
+            for i in range(23):
+                writer.write(np.full((48, 64, 3), i * 10, np.uint8))
+        finally:
+            writer.release()
+
+    def cli(self, *args):
+        self.stdout, self.stderr = io.StringIO(), io.StringIO()
+        with redirect_stdout(self.stdout), redirect_stderr(self.stderr):
+            return vtf.main([str(x) for x in args])
+
+    def test_defaults_match_original_read_and_write(self):
+        self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
+        cap = cv2.VideoCapture(str(self.video))
+        self.addCleanup(cap.release)
+        for index in range(23):
+            ok, frame = cap.read()
+            self.assertTrue(ok)
+            if index % 10 == 0:
+                expected = self.root / "expected.jpg"
+                self.assertTrue(cv2.imwrite(str(expected), frame))
+                path = self.dest / f"frame_{index // 10:04d}.jpg"
+                self.assertEqual(path.read_bytes(), expected.read_bytes())
+
+    def test_png_start_interval_limit_and_unicode(self):
+        video = self.video.rename(self.source / "旅行 片段.avi")
+        self.assertEqual(
+            self.cli(
+                video,
+                "-o",
+                self.output,
+                "-f",
+                "png",
+                "--start-frame",
+                3,
+                "-i",
+                4,
+                "--max-frames",
+                3,
+            ),
+            0,
+        )
+        files = sorted((self.output / video.stem).iterdir())
+        self.assertEqual([p.name for p in files], [f"frame_{i:04d}.png" for i in range(3)])
+        for path, index in zip(files, [3, 7, 11]):
+            frame = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), cv2.IMREAD_COLOR)
+            self.assertEqual(frame.shape, (48, 64, 3))
+            self.assertAlmostEqual(frame.mean(), index * 10, delta=2)
+
+    def test_parallel_and_serial_match(self):
+        serial = self.root / "serial"
+        self.assertEqual(vtf.extract_frames(self.video, serial, 1, workers=1), 23)
+        self.assertEqual(vtf.extract_frames(self.video, self.output, 1, workers=2), 23)
+        for i in range(23):
+            name = f"frame_{i:04d}.jpg"
+            self.assertEqual((self.dest / name).read_bytes(), (serial / "clip" / name).read_bytes())
+
+    def test_only_retrieves_requested_frames_and_stops_early(self):
+        with patch.object(cv2, "VideoCapture") as capture:
+            cap = capture.return_value
+            cap.retrieve.return_value = True, np.zeros((4, 4, 3), np.uint8)
+            cap.grab.side_effect = [True] * 11
+            self.assertEqual(vtf.extract_frames(self.video, self.output, max_frames=2), 2)
+            self.assertEqual(cap.retrieve.call_count, 2)
+            self.assertEqual(cap.grab.call_count, 11)
+            cap.release.assert_called_once()
+
+    def test_overwrite_preserves_other_files(self):
+        self.dest.mkdir(parents=True)
+        old = self.dest / "frame_0000.jpg"
+        old.write_bytes(b"old")
+        extra = self.dest / "notes.txt"
+        extra.write_text("keep")
+        with self.assertRaises(FileExistsError):
+            vtf.extract_frames(self.video, self.output)
+        self.assertEqual(old.read_bytes(), b"old")
+        self.assertEqual(self.cli(self.video, "-o", self.output, "--overwrite"), 0)
+        self.assertNotEqual(old.read_bytes(), b"old")
+        self.assertEqual(extra.read_text(), "keep")
+
+    def test_failed_encode_does_not_publish_partial_results(self):
+        self.dest.mkdir(parents=True)
+        old = self.dest / "frame_0000.jpg"
+        old.write_bytes(b"old")
+        with (
+            patch.object(cv2, "imencode", return_value=(False, None)),
+            self.assertRaisesRegex(OSError, "encode"),
+        ):
+            vtf.extract_frames(self.video, self.output, overwrite=True)
+        self.assertEqual(old.read_bytes(), b"old")
+        self.assertEqual(list(self.output.iterdir()), [self.dest])
+
+    def test_unreadable_or_empty_capture_releases_resources(self):
+        for opened in [False, True]:
+            cap = Mock()
+            cap.isOpened.return_value = opened
+            cap.grab.return_value = False
+            with patch.object(cv2, "VideoCapture", return_value=cap):
+                with self.assertRaises(OSError):
+                    vtf.extract_frames(self.video, self.output)
+                cap.release.assert_called_once()
+            self.assertFalse(self.dest.exists())
+
+    def test_start_beyond_last_frame(self):
+        self.assertEqual(self.cli(self.video, "-o", self.output, "--start-frame", 23), 1)
+        self.assertFalse(self.dest.exists())
+
+    def test_recursive_mirrors_subdirectories(self):
+        nested = self.source / "sub"
+        nested.mkdir()
+        shutil.copyfile(self.video, nested / self.video.name)
+        (self.source / "ignored.txt").touch()
+        (self.source / "directory.mp4").mkdir()
+        self.assertEqual(self.cli(self.source, "-o", self.output, "-r"), 0)
+        self.assertTrue((self.output / "sub" / "clip" / "frame_0000.jpg").is_file())
+        self.assertIn("6 frames", self.stdout.getvalue())
+
+    def test_conflicts_never_overwrite_each_other(self):
+        (self.source / "CLIP.mov").touch()
+        self.assertEqual(self.cli(self.source, "-o", self.output, "--overwrite"), 1)
+        self.assertIn("2 failed", self.stdout.getvalue())
+        self.assertFalse(self.dest.exists())
+
+    def test_batch_continues_on_write_error(self):
+        bad = self.source / "bad.avi"
+        shutil.copyfile(self.video, bad)
+        write = vtf._write_image
+
+        def fail_once(path, frame, params):
+            if not failures:
+                failures.append(path)
+                raise OSError("disk full")
+            write(path, frame, params)
+
+        failures = []
+        with patch.object(vtf, "_write_image", side_effect=fail_once):
+            self.assertEqual(self.cli(self.source, "-o", self.output, "-j", 1), 1)
+        self.assertFalse((self.output / "bad").exists())
+        self.assertIn("disk full", self.stderr.getvalue())
+        self.assertIn("1 failed, 3 frames", self.stdout.getvalue())
+        self.assertTrue(self.dest.exists())
+
+    def test_script_without_arguments(self):
+        (self.source / "nested").mkdir()
+        shutil.copyfile(self.video, self.source / "nested" / self.video.name)
+        result = subprocess.run(
+            [sys.executable, vtf.__file__], cwd=self.root, capture_output=True, text=True
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(list(self.dest.glob("*.jpg"))), 3)
+        self.assertFalse((self.output / "nested").exists())
+
+    def test_retrieve_error_does_not_publish_partial_results(self):
+        cap = Mock()
+        cap.retrieve.side_effect = [(True, np.zeros((4, 4, 3), np.uint8)), (False, None)]
+        with (
+            patch.object(cv2, "VideoCapture", return_value=cap),
+            self.assertRaisesRegex(OSError, "frame 10"),
+        ):
+            vtf.extract_frames(self.video, self.output)
+        cap.release.assert_called_once()
+        self.assertFalse(self.dest.exists())
+
+    def test_quality_reaches_jpeg_encoder(self):
+        with patch.object(cv2, "imencode", wraps=cv2.imencode) as encode:
+            self.assertEqual(
+                self.cli(self.video, "-o", self.output, "--jpeg-quality", 72, "--max-frames", 1), 0
+            )
+            self.assertEqual(encode.call_args.args[2], [cv2.IMWRITE_JPEG_QUALITY, 72])
+
+    def test_no_input_and_empty_directory(self):
+        missing = self.root / "missing"
+        self.assertEqual(self.cli(missing, "-o", self.output), 1)
+        missing.mkdir()
+        self.assertEqual(self.cli(missing, "-o", self.output), 1)
+        self.assertFalse(self.output.exists())
+
+    def test_invalid_options_exit_two_before_opening(self):
+        for option, value in [
+            ("-i", 0),
+            ("-j", -1),
+            ("--start-frame", -1),
+            ("--max-frames", 0),
+            ("-f", "gif"),
+            ("--jpeg-quality", 101),
+        ]:
+            with self.subTest(option=option), self.assertRaises(SystemExit) as exc:
+                self.cli(self.video, "-o", self.output, option, value)
+            self.assertEqual(exc.exception.code, 2)
+        self.assertFalse(self.output.exists())
