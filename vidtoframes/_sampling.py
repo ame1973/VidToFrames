@@ -1,0 +1,152 @@
+"""Single-pass selection of frames from an OpenCV capture."""
+
+import math
+import sys
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import cv2
+
+
+def _seconds(value, name):
+    if type(value) not in (int, float) or not 0 <= value <= sys.float_info.max / 1000:
+        raise ValueError(f"{name} must contain finite, non-negative seconds")
+
+
+@dataclass(frozen=True)
+class Sampling:
+    frame_interval: int | None = None
+    interval_seconds: float | None = None
+    start_frame: int = 0
+    max_frames: int | None = None
+    start_seconds: float | None = None
+    end_seconds: float | None = None
+    frame_indices: Sequence[int] | None = None
+    timestamps: Sequence[float] | None = None
+
+    def __post_init__(self):
+        modes = (self.frame_interval, self.interval_seconds, self.frame_indices, self.timestamps)
+        if sum(mode is not None for mode in modes) > 1:
+            raise ValueError("choose one interval, frame-indices or timestamps")
+        for name, value in (("interval", self.frame_interval), ("max-frames", self.max_frames)):
+            if value is not None and (type(value) is not int or not 1 <= value <= sys.maxsize):
+                raise ValueError(f"{name} must be a positive integer up to {sys.maxsize}")
+        if type(self.start_frame) is not int or self.start_frame < 0:
+            raise ValueError("start-frame must be a non-negative integer")
+        if self.interval_seconds is not None:
+            _seconds(self.interval_seconds, "interval-seconds")
+            if self.interval_seconds == 0:
+                raise ValueError("interval-seconds must be positive")
+        if self.start_seconds is not None:
+            _seconds(self.start_seconds, "start-seconds")
+            if self.start_frame:
+                raise ValueError("use either start-frame or start-seconds")
+        if self.end_seconds is not None:
+            _seconds(self.end_seconds, "end-seconds")
+            if self.end_seconds <= (self.start_seconds or 0):
+                raise ValueError("end-seconds must be after the start")
+        if self.targets is None:
+            return
+        if self.start_frame or self.start_seconds is not None or self.end_seconds is not None:
+            raise ValueError("explicit targets cannot be combined with a start or end")
+        if not isinstance(self.targets, Sequence) or not self.targets:
+            raise ValueError("provide a non-empty sequence of targets")
+        previous = -1
+        for target in self.targets:
+            if self.timestamps is not None:
+                _seconds(target, "timestamps")
+            elif type(target) is not int or target < 0:
+                raise ValueError("frame-indices must be non-negative integers")
+            if target <= previous:
+                raise ValueError("targets must be strictly increasing")
+            previous = target
+
+    @property
+    def targets(self):
+        return self.frame_indices if self.frame_indices is not None else self.timestamps
+
+
+class Clock:
+    """Normalize source times to frame zero and switch to FPS on broken timestamps."""
+
+    def __init__(self):
+        self.origin = self.last = self.step = None
+
+    def read(self, cap):
+        if self.step is None:
+            timestamp = cap.get(cv2.CAP_PROP_POS_MSEC)
+            if (
+                not math.isfinite(timestamp)
+                or timestamp < 0
+                or (self.last is not None and timestamp <= self.last)
+            ):
+                fps = cap.get(cv2.CAP_PROP_FPS)
+                if not math.isfinite(fps) or fps <= 0:
+                    raise OSError("Time sampling needs advancing timestamps or a valid FPS")
+                self.step = 1000 / fps
+        if self.step is not None:
+            timestamp = 0.0 if self.last is None else self.last + self.step
+        if self.origin is None:
+            self.origin = timestamp
+        self.last = timestamp
+        return timestamp - self.origin
+
+
+def sample_frames(cap, options: Sampling, bar=None, *, need_time=False):
+    """Yield (index, image, optional milliseconds), retrieving only matching frames."""
+    targets = options.targets
+    time_range = options.start_seconds is not None or options.end_seconds is not None
+    timed = options.interval_seconds is not None
+    clock = Clock() if need_time or time_range or timed or options.timestamps is not None else None
+    interval = options.frame_interval or 10
+    period = max((options.interval_seconds or 0) * 1000, 1e-6)
+    start = (options.start_seconds or 0) * 1000
+    end = options.end_seconds * 1000 if options.end_seconds is not None else math.inf
+    anchor = None
+    deadline = 0
+    index = -1
+    cursor = 0
+    while cap.grab():
+        index += 1
+        if bar is not None:
+            bar.update(index + 1)
+        # An interval relative to start_frame does not require a clock before it.
+        if index < options.start_frame and not (need_time or time_range):
+            continue
+        ms = clock.read(cap) if clock else None
+        now = ms + 1e-6 if clock else 0
+        if now >= end:
+            break
+        if index < options.start_frame or now < start:
+            continue
+        if targets is not None:
+            position = now / 1000 if options.timestamps is not None else index
+            if position < targets[cursor]:
+                continue
+            # One frame can satisfy multiple times in a timestamp gap.
+            while cursor < len(targets) and targets[cursor] <= position:
+                cursor += 1
+        else:
+            if anchor is None:
+                anchor = index
+                if options.start_seconds is None and timed:
+                    start = ms
+            if timed:
+                elapsed = now - start
+                if elapsed < deadline:
+                    continue
+                deadline = (math.floor(elapsed / period) + 1) * period
+            elif (index - anchor) % interval:
+                continue
+        ok, frame = cap.retrieve()
+        if not ok or frame is None:
+            raise OSError(f"Could not decode frame {index}")
+        yield index, frame, ms
+        if targets is not None and cursor == len(targets):
+            return
+    if targets is not None:
+        raise OSError(f"Video ended before requested target {targets[cursor]}")
+    if anchor is None:
+        if time_range:
+            raise OSError("No readable frame in the requested time range")
+        raise OSError(f"No readable frame at index {options.start_frame}")

@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from ._sampling import Sampling
 from .core import _Resize, _validate_options, process_video_directory
 
 
@@ -35,6 +36,10 @@ def main(argv=None) -> int:
     sampling.add_argument(
         "--interval-seconds", type=float, help="sample by elapsed seconds, e.g. 0.5"
     )
+    sampling.add_argument("--frame-indices", type=int, nargs="+", help="increasing source indices")
+    sampling.add_argument("--timestamps", type=float, nargs="+", help="increasing times in seconds")
+    parser.add_argument("--start-seconds", type=float, help="inclusive start in seconds")
+    parser.add_argument("--end-seconds", type=float, help="exclusive end in seconds")
     parser.add_argument(
         "--start-frame", type=int, default=0, help="first source frame (default: %(default)s)"
     )
@@ -78,24 +83,24 @@ def main(argv=None) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        _validate_options(
-            args.interval,
-            args.start_frame,
-            args.max_frames,
-            args.format,
-            args.jpeg_quality,
-            args.workers,
-            args.interval_seconds,
+        selection = dict(
+            frame_interval=args.interval,
+            interval_seconds=args.interval_seconds,
+            start_frame=args.start_frame,
+            max_frames=args.max_frames,
+            start_seconds=args.start_seconds,
+            end_seconds=args.end_seconds,
+            frame_indices=args.frame_indices,
+            timestamps=args.timestamps,
         )
+        Sampling(**selection)
+        _validate_options(args.format, args.jpeg_quality, args.workers)
         _Resize(args.width, args.height, args.resize_mode)
         failed = process_video_directory(
             args.input,
             args.output,
-            args.interval,
             recursive=args.recursive,
-            interval_seconds=args.interval_seconds,
-            start_frame=args.start_frame,
-            max_frames=args.max_frames,
+            **selection,
             image_format=args.format,
             jpeg_quality=args.jpeg_quality,
             width=args.width,

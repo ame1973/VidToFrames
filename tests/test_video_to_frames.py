@@ -168,17 +168,23 @@ class ExtractionTests(unittest.TestCase):
     def test_variable_timestamps_skip_missed_deadlines(self):
         cap = Mock()
         cap.get.side_effect = [700, 740, 810, 890, 1150, 1160, 1200]
-        sampler = core._TimeSampler(0.1)
-        self.assertEqual([i for i in range(7) if sampler.due(cap)], [0, 2, 4, 6])
+        cap.grab.side_effect = [True] * 7 + [False]
+        cap.retrieve.return_value = True, np.zeros((4, 4, 3), np.uint8)
+        with patch.object(cv2, "VideoCapture", return_value=cap):
+            self.assertEqual(
+                [i for i, _ in vtf.iter_frames(self.video, interval_seconds=0.1)], [0, 2, 4, 6]
+            )
 
     def test_fps_fallback_and_missing_clock(self):
-        cap = Mock()
-        cap.get.side_effect = lambda key: 25 if key == cv2.CAP_PROP_FPS else 0
-        sampler = core._TimeSampler(0.1)
-        self.assertEqual([i for i in range(10) if sampler.due(cap)], [0, 3, 5, 8])
-        cap.get.side_effect = [float("nan"), 0]
-        with self.assertRaisesRegex(OSError, "FPS"):
-            core._TimeSampler(1).due(cap)
+        with patch.object(cv2, "VideoCapture") as capture:
+            cap = capture.return_value
+            cap.retrieve.return_value = True, np.zeros((4, 4, 3), np.uint8)
+            cap.get.side_effect = lambda key: 25 if key == cv2.CAP_PROP_FPS else 0
+            frames = vtf.iter_frames(self.video, interval_seconds=0.1, max_frames=4)
+            self.assertEqual([i for i, _ in frames], [0, 3, 5, 8])
+            cap.get.side_effect = [float("nan"), 0]
+            with self.assertRaisesRegex(OSError, "FPS"):
+                next(vtf.iter_frames(self.video, interval_seconds=1))
 
     def test_time_sampling_never_duplicates_a_frame(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output, interval_seconds=0.001), 23)
@@ -494,3 +500,78 @@ class ExtractionTests(unittest.TestCase):
                 self.cli(self.video, "-o", self.output, option, value)
             self.assertEqual(exc.exception.code, 2)
         self.assertFalse(self.output.exists())
+
+    def test_time_window_is_half_open_and_anchored_to_requested_start(self):
+        options = dict(start_seconds=0.05, end_seconds=0.32)
+        samples = vtf.iter_frames(self.video, interval_seconds=0.1, **options)
+        self.assertEqual([i for i, _ in samples], [2, 4, 7])
+        samples = vtf.iter_frames(self.video, 2, **options)
+        self.assertEqual([i for i, _ in samples], [2, 4, 6])
+        self.assertEqual(
+            self.cli(
+                self.video,
+                "-o",
+                self.output,
+                "--start-seconds",
+                0.05,
+                "--end-seconds",
+                0.32,
+                "-i",
+                2,
+            ),
+            0,
+        )
+        self.assertEqual(len(list(self.dest.iterdir())), 3)
+
+    def test_exact_targets_and_coincident_deadlines(self):
+        for options in (dict(frame_indices=[0, 2, 22]), dict(timestamps=[0, 0.05, 0.07, 0.88])):
+            self.assertEqual([i for i, _ in vtf.iter_frames(self.video, **options)], [0, 2, 22])
+        self.assertEqual(
+            self.cli(self.video, "-o", self.output, "--timestamps", 0.01, 0.04, 0.2), 0
+        )
+        self.assertEqual(len(list(self.dest.iterdir())), 2)
+
+    def test_explicit_frames_stop_without_clock_or_extra_reads(self):
+        with patch.object(cv2, "VideoCapture") as capture:
+            cap = capture.return_value
+            cap.grab.side_effect = [True] * 4
+            cap.retrieve.return_value = True, np.zeros((4, 4, 3), np.uint8)
+            self.assertEqual(
+                [i for i, _ in vtf.iter_frames(self.video, frame_indices=[1, 3])], [1, 3]
+            )
+            self.assertEqual(cap.retrieve.call_count, 2)
+            cap.get.assert_not_called()
+            cap.release.assert_called_once()
+
+    def test_unreachable_targets_leave_no_partial_output(self):
+        for options in (
+            dict(frame_indices=[1, 23]),
+            dict(timestamps=[0, 1]),
+            dict(start_seconds=1),
+            dict(start_seconds=0.01, end_seconds=0.02),
+        ):
+            with self.subTest(options=options), self.assertRaises(OSError):
+                vtf.extract_frames(self.video, self.output, **options)
+            self.assertFalse(self.dest.exists())
+        self.assertEqual(
+            vtf.extract_frames(self.video, self.output, frame_indices=[1, 23], max_frames=1), 1
+        )
+
+    def test_invalid_targets_rejected_before_open(self):
+        for options in (
+            dict(frame_indices=[]),
+            dict(frame_indices=[1, 1]),
+            dict(frame_indices=[1.2]),
+            dict(timestamps=[-1]),
+            dict(timestamps=[float("nan")]),
+            dict(timestamps="1"),
+            dict(start_seconds=0.3, end_seconds=0.3),
+            dict(start_seconds=0.1, start_frame=1),
+            dict(frame_indices=[2], end_seconds=0.2),
+            dict(timestamps=[0.2], frame_interval=1),
+        ):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                next(vtf.iter_frames("missing", **options))
+        with self.assertRaises(SystemExit) as exc:
+            self.cli(self.video, "--frame-indices", 1, 0)
+        self.assertEqual(exc.exception.code, 2)

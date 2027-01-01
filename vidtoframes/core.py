@@ -3,7 +3,7 @@
 import math
 import sys
 from collections import Counter, deque
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -15,6 +15,8 @@ from time import perf_counter
 import cv2
 import numpy as np
 from numpy.typing import NDArray
+
+from ._sampling import Sampling, sample_frames
 
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
 
@@ -72,42 +74,6 @@ def _write_image(path, frame, params, resize):
         raise OSError(f"Could not encode {path.name}")
     with path.open("xb") as stream:
         stream.write(encoded)
-
-
-class _TimeSampler:
-    """Select the first available frame at each deadline relative to the start."""
-
-    def __init__(self, seconds):
-        self.period_ms = max(seconds * 1000.0, 1e-6)
-        self.origin = None
-        self.last = None
-        self.fallback_step = None
-        self.next_ms = 0.0
-
-    def due(self, cap):
-        if self.fallback_step is None:
-            timestamp = cap.get(cv2.CAP_PROP_POS_MSEC)
-            if (
-                not math.isfinite(timestamp)
-                or timestamp < 0
-                or (self.last is not None and timestamp <= self.last)
-            ):
-                fps = cap.get(cv2.CAP_PROP_FPS)
-                if not math.isfinite(fps) or fps <= 0:
-                    raise OSError("Time sampling needs advancing timestamps or a valid FPS")
-                self.fallback_step = 1000 / fps
-        if self.fallback_step is not None:
-            timestamp = 0.0 if self.last is None else self.last + self.fallback_step
-        if self.origin is None:
-            self.origin = timestamp
-        self.last = timestamp
-
-        # Allow for floating-point noise and skip deadlines lost in timestamp gaps.
-        elapsed = timestamp - self.origin + 1e-6
-        if elapsed < self.next_ms:
-            return False
-        self.next_ms = (math.floor(elapsed / self.period_ms) + 1) * self.period_ms
-        return True
 
 
 def _estimated_frames(cap, start_frame, interval, interval_seconds, max_frames):
@@ -175,24 +141,6 @@ class _Progress:
             print(line, file=self.stream, flush=True)
 
 
-def _sample_frames(cap, start_frame, interval, interval_seconds, bar):
-    timer = _TimeSampler(interval_seconds) if interval_seconds is not None else None
-    index = 0
-    while cap.grab():
-        if bar is not None:
-            bar.update(index + 1)
-        if index >= start_frame and (
-            timer.due(cap) if timer else (index - start_frame) % interval == 0
-        ):
-            ok, frame = cap.retrieve()
-            if not ok or frame is None:
-                raise OSError(f"Could not decode frame {index}")
-            yield index, frame
-        index += 1
-    if index <= start_frame:
-        raise OSError(f"No readable frame at index {start_frame}")
-
-
 def _video_path(video_path: str | Path) -> Path:
     video = Path(video_path)
     if not video.is_file():
@@ -201,20 +149,32 @@ def _video_path(video_path: str | Path) -> Path:
 
 
 @contextmanager
-def _open_frames(video, frame_interval, interval_seconds, start_frame, max_frames, progress=False):
+def _open_frames(video, options, progress=False):
     bar = None
     completed = False
     cap = cv2.VideoCapture(str(video))
     try:
         if not cap.isOpened():
             raise OSError(f"Could not open video: {video}")
-        interval = frame_interval or 10
         if progress:
-            bar = _Progress(
-                _estimated_frames(cap, start_frame, interval, interval_seconds, max_frames)
-            )
-        frames = _sample_frames(cap, start_frame, interval, interval_seconds, bar)
-        yield islice(frames, max_frames)
+            if options.targets is not None:
+                last = options.targets[
+                    min(options.max_frames or len(options.targets), len(options.targets)) - 1
+                ]
+                total = last + 1 if options.frame_indices is not None else None
+            elif options.start_seconds is not None or options.end_seconds is not None:
+                total = None
+            else:
+                total = _estimated_frames(
+                    cap,
+                    options.start_frame,
+                    options.frame_interval or 10,
+                    options.interval_seconds,
+                    options.max_frames,
+                )
+            bar = _Progress(total)
+        frames = sample_frames(cap, options, bar)
+        yield islice(frames, options.max_frames)
         completed = True
     finally:
         cap.release()
@@ -227,7 +187,7 @@ def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize):
     count = 0
     pending = deque()
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for _, frame in frames:
+        for _, frame, _ in frames:
             path = staging / f"frame_{count:04d}.{image_format}"
             if workers == 1:
                 _write_image(path, frame, params, resize)
@@ -242,30 +202,7 @@ def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize):
     return count
 
 
-def _validate_sampling(frame_interval, interval_seconds, start_frame, max_frames):
-    if interval_seconds is not None:
-        if frame_interval is not None:
-            raise ValueError("interval and interval-seconds are mutually exclusive")
-        if (
-            not isinstance(interval_seconds, (float, int))
-            or not math.isfinite(interval_seconds)
-            or interval_seconds <= 0
-        ):
-            raise ValueError("interval-seconds must be a finite positive number")
-    for name, value in (
-        ("interval", 10 if frame_interval is None else frame_interval),
-        ("max-frames", max_frames if max_frames is not None else 1),
-    ):
-        if not isinstance(value, int) or value < 1:
-            raise ValueError(f"{name} must be a positive integer")
-    if not isinstance(start_frame, int) or start_frame < 0:
-        raise ValueError("start-frame must be a non-negative integer")
-
-
-def _validate_options(
-    frame_interval, start_frame, max_frames, image_format, jpeg_quality, workers, interval_seconds
-):
-    _validate_sampling(frame_interval, interval_seconds, start_frame, max_frames)
+def _validate_options(image_format, jpeg_quality, workers):
     if not isinstance(workers, int) or workers < 1:
         raise ValueError("workers must be a positive integer")
     if image_format not in {"jpg", "png"}:
@@ -281,21 +218,34 @@ def iter_frames(
     interval_seconds: float | None = None,
     start_frame: int = 0,
     max_frames: int | None = None,
+    start_seconds: float | None = None,
+    end_seconds: float | None = None,
+    frame_indices: Sequence[int] | None = None,
+    timestamps: Sequence[float] | None = None,
     width: int | None = None,
     height: int | None = None,
     resize_mode: str = "fit",
 ) -> Generator[tuple[int, NDArray[np.uint8]], None, None]:
     """Yield (zero-based source index, BGR image) pairs without writing files.
 
+    Use [start_seconds, end_seconds) or strictly increasing absolute
+    frame_indices or timestamps (seconds). Missing targets raise OSError.
     Sampling and resizing match extract_frames. Validation and opening happen
     on first iteration. Exhaust or close the generator to release the video.
     """
-    _validate_sampling(frame_interval, interval_seconds, start_frame, max_frames)
+    options = Sampling(
+        frame_interval,
+        interval_seconds,
+        start_frame,
+        max_frames,
+        start_seconds,
+        end_seconds,
+        frame_indices,
+        timestamps,
+    )
     resize = _Resize(width, height, resize_mode)
-    with _open_frames(
-        _video_path(video_path), frame_interval, interval_seconds, start_frame, max_frames
-    ) as frames:
-        for index, frame in frames:
+    with _open_frames(_video_path(video_path), options) as frames:
+        for index, frame, _ in frames:
             yield index, resize.apply(frame)
 
 
@@ -307,6 +257,10 @@ def extract_frames(
     interval_seconds: float | None = None,
     start_frame: int = 0,
     max_frames: int | None = None,
+    start_seconds: float | None = None,
+    end_seconds: float | None = None,
+    frame_indices: Sequence[int] | None = None,
+    timestamps: Sequence[float] | None = None,
     image_format: str = "jpg",
     jpeg_quality: int = 95,
     width: int | None = None,
@@ -323,15 +277,17 @@ def extract_frames(
     image proportionally unless resize_mode is pad or stretch. Raise ValueError for
     invalid options and OSError or cv2.error for input/output failures.
     """
-    _validate_options(
+    options = Sampling(
         frame_interval,
+        interval_seconds,
         start_frame,
         max_frames,
-        image_format,
-        jpeg_quality,
-        workers,
-        interval_seconds,
+        start_seconds,
+        end_seconds,
+        frame_indices,
+        timestamps,
     )
+    _validate_options(image_format, jpeg_quality, workers)
     resize = _Resize(width, height, resize_mode)
     video = _video_path(video_path)
     if video.stem in {".", ".."}:
@@ -342,9 +298,7 @@ def extract_frames(
     if destination.exists() and not overwrite:
         raise FileExistsError(f"{destination} already exists. Use -o or --overwrite.")
 
-    with _open_frames(
-        video, frame_interval, interval_seconds, start_frame, max_frames, progress
-    ) as frames:
+    with _open_frames(video, options, progress) as frames:
         destination.parent.mkdir(parents=True, exist_ok=True)
         # Stage on the same filesystem. Failed encodes leave old outputs intact.
         with TemporaryDirectory(dir=destination.parent) as tmp:

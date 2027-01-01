@@ -100,6 +100,18 @@ Use `-i 30` for every 30th frame or `--interval-seconds 1` for one image per sec
 
 The sampler follows video timestamps, including variable frame rates. If timestamps are missing or stop advancing, it estimates the remaining times from the reported FPS. If both are unavailable, use frame-based sampling.
 
+### Select a range or individual frames
+
+```sh
+vidtoframes clip.mp4 --start-seconds 2.5 --end-seconds 5 --interval-seconds 0.5
+vidtoframes clip.mp4 --frame-indices 0 15 60 -o selected
+vidtoframes clip.mp4 --timestamps 0.25 1 3.5 -o timed
+```
+
+Use the same keywords in Python, e.g. `iter_frames("clip.mp4", timestamps=[0.25, 1, 3.5])`. A time range includes `start_seconds` and excludes `end_seconds`, measured from the first video frame. Time intervals start at the requested time. Frame intervals start at the first eligible frame and default to 10. Use `-i 1` for every frame in the range. Choose one start unit.
+
+Explicit `frame_indices` or `timestamps` must be strictly increasing and non-negative. Use one list without intervals or ranges. Put the input before the list. Times landing on one frame yield it once. Reading stops at the last target or `max_frames`. Unreachable targets or an empty range raise `OSError`. Already yielded frames remain available, but a failed export publishes no images for that video.
+
 ### Resizing
 
 Use `--width 640` or `--height 360` to scale proportionally, including upscaling. With both dimensions, choose a mode. The table shows a 1920 × 1080 source and a 640 × 640 target.
