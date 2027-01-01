@@ -203,7 +203,7 @@ class ExtractionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             next(vtf.iter_frames("missing", timestamps=range(0, 10**308, 10**307)))
 
-    def test_real_variable_frame_rate_timestamps(self):
+    def ffmpeg_executable(self):
         try:
             import imageio_ffmpeg
         except ImportError:
@@ -212,6 +212,10 @@ class ExtractionTests(unittest.TestCase):
                 self.skipTest("requires ffmpeg or the CLI build dependencies")
         else:
             ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        return ffmpeg
+
+    def test_real_variable_frame_rate_timestamps(self):
+        ffmpeg = self.ffmpeg_executable()
 
         # Keep frames 0..9, 10, 12, 14, 16, 18 on the original 10 Hz clock.
         clip = self.root / "vfr.mp4"
