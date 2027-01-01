@@ -1,5 +1,6 @@
 """Extract numbered images from local videos using OpenCV."""
 
+import argparse
 import sys
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
@@ -171,5 +172,73 @@ def process_video_directory(
     return failures
 
 
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter
+    )
+    parser.add_argument(
+        "input",
+        nargs="?",
+        type=Path,
+        default=Path("video"),
+        help="video file or directory",
+    )
+    parser.add_argument("-o", "--output", type=Path, default=Path("frames"), help="output root")
+    parser.add_argument(
+        "-i",
+        "--interval",
+        type=int,
+        default=10,
+        help="save every Nth frame, 1 saves all",
+    )
+    parser.add_argument("--start-frame", type=int, default=0, help="first source frame, zero-based")
+    parser.add_argument("--max-frames", type=int, help="image limit per video")
+    parser.add_argument(
+        "-f", "--format", choices=("jpg", "png"), default="jpg", help="image format"
+    )
+    parser.add_argument("--jpeg-quality", type=int, default=95, help="JPEG quality (0-100)")
+    parser.add_argument(
+        "-j",
+        "--workers",
+        type=int,
+        default=4,
+        help="image writers, 1 for serial output",
+    )
+    parser.add_argument("-r", "--recursive", action="store_true", help="include subdirectories")
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="replace matching images in existing directories",
+    )
+    args = parser.parse_args(argv)
+    try:
+        _validate_options(
+            args.interval,
+            args.start_frame,
+            args.max_frames,
+            args.format,
+            args.jpeg_quality,
+            args.workers,
+        )
+        failed = process_video_directory(
+            args.input,
+            args.output,
+            args.interval,
+            recursive=args.recursive,
+            start_frame=args.start_frame,
+            max_frames=args.max_frames,
+            image_format=args.format,
+            jpeg_quality=args.jpeg_quality,
+            workers=args.workers,
+            overwrite=args.overwrite,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    except OSError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    return int(failed > 0)
+
+
 if __name__ == "__main__":
-    sys.exit(int(process_video_directory("video", "frames") > 0))
+    sys.exit(main())
