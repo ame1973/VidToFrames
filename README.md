@@ -56,6 +56,7 @@ You can also run `python video_to_frames.py` from the repository root with the s
 | `--resize-mode` | `fit` | `fit`, `pad` or `stretch` |
 | `-j`, `--workers` | `4` | Image encoding and writing threads. Use `1` for serial processing |
 | `-r`, `--recursive` | Off | Scan subdirectories and preserve their relative paths |
+| `--progress`, `--no-progress` | Auto | Force or suppress progress on standard error |
 | `--overwrite` | Off | Replace matching image files in existing output directories |
 
 ### Sampling by time
@@ -75,6 +76,16 @@ Use `--width 640` or `--height 360` to scale proportionally, including upscaling
 | `stretch` | 640 × 640 | Fill the target, changing the aspect ratio |
 
 Both `pad` and `stretch` require width and height. Resizing applies to JPEG and PNG before encoding. Omit both dimensions for the original resolution.
+
+### Progress and remaining time
+
+The CLI shows a progress bar when standard error is a terminal. Use `--no-progress` to hide it or `--progress` to get periodic lines in redirected logs. Batch messages identify the current video, for example `Processing [2/5]`. Each video has its own estimate.
+
+```text
+[############--------]  64% 386/600 frames ETA 00:00:02 192.8 fps
+```
+
+The bar tracks **source frames read**, including skipped frames. The summary counts saved images. The estimate accounts for `--max-frames` and uses the reported FPS for timed sampling. It can vary with encoding speed and video metadata. When the source length is unknown or underestimated, only the frame count and speed are shown during processing. Completion is reported after all writes succeed.
 
 ## Files and reruns
 
@@ -102,9 +113,11 @@ from video_to_frames import extract_frames, process_video_directory
 count = extract_frames("clip.mp4", "stills", 5, image_format="png", max_frames=20)
 samples = extract_frames("clip.mp4", "samples", interval_seconds=0.5)
 tiles = extract_frames("clip.mp4", "tiles", width=640, height=640, resize_mode="pad")
-failed = process_video_directory("video", "batch", frame_interval=30, recursive=True)
+failed = process_video_directory("video", "batch", frame_interval=30, recursive=True, progress=True)
 ```
 
 `extract_frames` returns the saved image count. Invalid settings raise `ValueError`. File and codec failures raise `OSError` or `cv2.error`. The batch function accepts the same extraction options, reports individual failures and returns their count. Missing or empty input directories raise `FileNotFoundError`.
+
+Progress is off by default in Python. Pass `progress=True` to either function to enable it.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, benchmarking and bug reports.

@@ -56,6 +56,7 @@ vidtoframes --help
 | `--resize-mode` | `fit` | 缩放模式，可选 `fit`、`pad`、`stretch` |
 | `-j`、`--workers` | `4` | 图片编码和写入线程数，设为 `1` 时串行处理 |
 | `-r`、`--recursive` | 关闭 | 扫描子目录并保留相对路径 |
+| `--progress`、`--no-progress` | 自动 | 强制显示或关闭进度信息，输出到标准错误流 |
 | `--overwrite` | 关闭 | 允许替换已有输出目录中的同名图片 |
 
 ### 按时间抽帧
@@ -75,6 +76,16 @@ vidtoframes --help
 | `stretch` | 640 × 640 | 拉伸至目标尺寸，画面比例会改变 |
 
 `pad` 和 `stretch` 都需要同时指定宽高。程序在编码 JPG 或 PNG 前完成缩放，省略宽高时保留原始分辨率。
+
+### 进度条与预计剩余时间
+
+标准错误流连接终端时，命令行会自动显示进度条。用 `--no-progress` 关闭，或用 `--progress` 在重定向日志中定期记录进度。批处理时，`Processing [2/5]` 表示正在处理 5 个视频中的第 2 个，每个视频单独估算剩余时间。
+
+```text
+[############--------]  64% 386/600 frames ETA 00:00:02 192.8 fps
+```
+
+进度条统计**已读取的源帧数**，包括跳过的帧。最终汇总统计保存的图片数。预计剩余时间会考虑 `--max-frames`，按时间抽帧时会用视频报告的帧率估算，实际耗时受编码速度和视频元数据影响。总帧数未知或读取数量超过预估时，处理过程中只显示已读帧数和速度。图片全部写入成功后才会显示完成。
 
 ## 输出目录和重复运行
 
@@ -102,9 +113,11 @@ from video_to_frames import extract_frames, process_video_directory
 count = extract_frames("clip.mp4", "stills", 5, image_format="png", max_frames=20)
 samples = extract_frames("clip.mp4", "samples", interval_seconds=0.5)
 tiles = extract_frames("clip.mp4", "tiles", width=640, height=640, resize_mode="pad")
-failed = process_video_directory("video", "batch", frame_interval=30, recursive=True)
+failed = process_video_directory("video", "batch", frame_interval=30, recursive=True, progress=True)
 ```
 
 `extract_frames` 返回成功保存的图片数量。配置错误会抛出 `ValueError`，文件或编解码异常会抛出 `OSError` 或 `cv2.error`。批处理函数支持相同的抽帧选项，会报告各视频的错误并返回失败数量。输入目录不存在或没有匹配视频时会抛出 `FileNotFoundError`。
+
+Python 调用默认关闭进度条。两个函数都可以用 `progress=True` 开启。
 
 测试、性能复测和问题反馈方式见[贡献指南](CONTRIBUTING.md)。

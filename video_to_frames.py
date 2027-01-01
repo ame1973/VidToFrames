@@ -107,10 +107,77 @@ class _TimeSampler:
         return True
 
 
-def _sample_frames(cap, start_frame, interval, interval_seconds):
+def _estimated_frames(cap, start_frame, interval, interval_seconds, max_frames):
+    """Estimate the source reads required, including the skipped prefix."""
+    length = cap.get(cv2.CAP_PROP_FRAME_COUNT)
+    if not math.isfinite(length) or length < 1:
+        return None
+    if max_frames is None:
+        return int(length)
+    if interval_seconds is not None:
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        if not math.isfinite(fps) or fps <= 0:
+            return None
+        interval = max(1, interval_seconds * fps)
+    span = (max_frames - 1) * interval
+    return min(int(length), start_frame + 1 + math.ceil(span)) if math.isfinite(span) else None
+
+
+class _Progress:
+    """Render source progress from the reader thread, leaving stdout untouched."""
+
+    def __init__(self, total):
+        self.total = total
+        self.current = 0
+        self.stream = sys.stderr
+        self.interactive = self.stream.isatty()
+        self.started = self.last_update = perf_counter()
+        self.line_width = 0
+        self._render(0)
+
+    def update(self, current):
+        self.current = current
+        now = perf_counter()
+        if now - self.last_update >= (0.2 if self.interactive else 1.0):
+            self.last_update = now
+            self._render(now - self.started)
+
+    def finish(self, success):
+        if success:
+            self._render(perf_counter() - self.started, done=True)
+        if self.interactive:
+            print(file=self.stream, flush=True)
+
+    def _render(self, elapsed, done=False):
+        rate = self.current / elapsed if elapsed else 0
+        total = self.current if done else self.total
+        if total and self.current <= total:
+            percent = 100 if done else min(99, 100 * self.current // total)
+            bar = "#" * (percent // 5)
+            line = f"[{bar:-<20}] {percent:3}% {self.current}/{total} frames"
+            if done:
+                line += " ETA 00:00:00"
+            elif rate and self.current < total:
+                seconds = math.ceil((total - self.current) / rate)
+                hours, seconds = divmod(seconds, 3600)
+                minutes, seconds = divmod(seconds, 60)
+                line += f" ETA {hours:02}:{minutes:02}:{seconds:02}"
+        else:
+            line = f"{self.current} frames"
+        line += f" {rate:.1f} fps"
+        if self.interactive:
+            self.line_width = max(self.line_width, len(line))
+            print("\r" + line.ljust(self.line_width), end="", file=self.stream, flush=True)
+        else:
+            print(line, file=self.stream, flush=True)
+
+
+def _sample_frames(cap, start_frame, interval, interval_seconds, bar):
     timer = _TimeSampler(interval_seconds) if interval_seconds is not None else None
     index = 0
     while cap.grab():
+        if bar is not None:
+            bar.update(index + 1)
         if index >= start_frame and (
             timer.due(cap) if timer else (index - start_frame) % interval == 0
         ):
@@ -183,6 +250,7 @@ def extract_frames(
     resize_mode: str = "fit",
     workers: int = 4,
     overwrite: bool = False,
+    progress: bool = False,
 ) -> int:
     """Save sampled frames under output_dir/<stem> and return the image count.
 
@@ -212,15 +280,22 @@ def extract_frames(
     if destination.exists() and not overwrite:
         raise FileExistsError(f"{destination} already exists. Use -o or --overwrite.")
 
+    bar = None
+    completed = False
     cap = cv2.VideoCapture(str(video))
     try:
         if not cap.isOpened():
             raise OSError(f"Could not open video: {video}")
+        interval = frame_interval or 10
+        if progress:
+            bar = _Progress(
+                _estimated_frames(cap, start_frame, interval, interval_seconds, max_frames)
+            )
         destination.parent.mkdir(parents=True, exist_ok=True)
         # Stage on the same filesystem. Failed encodes leave old outputs intact.
         with TemporaryDirectory(dir=destination.parent) as tmp:
             staging = Path(tmp)
-            frames = _sample_frames(cap, start_frame, frame_interval or 10, interval_seconds)
+            frames = _sample_frames(cap, start_frame, interval, interval_seconds, bar)
             count = _save_frames(
                 islice(frames, max_frames), staging, image_format, jpeg_quality, workers, resize
             )
@@ -232,9 +307,12 @@ def extract_frames(
                     path.replace(destination / path.name)
             else:
                 staging.rename(destination)
-            return count
+        completed = True
+        return count
     finally:
         cap.release()
+        if bar is not None:
+            bar.finish(completed)
 
 
 def process_video_directory(
@@ -266,8 +344,8 @@ def process_video_directory(
     counts = Counter(str(target).casefold() for target in targets)
     failures = total = 0
     started = perf_counter()
-    for video, target in zip(videos, targets):
-        print(f"Processing {video}", flush=True)
+    for number, (video, target) in enumerate(zip(videos, targets), 1):
+        print(f"Processing [{number}/{len(videos)}] {video}", flush=True)
         try:
             if counts[str(target).casefold()] > 1:
                 raise FileExistsError(f"Multiple videos map to {target}. Rename one.")
@@ -328,6 +406,12 @@ def main(argv=None) -> int:
     )
     parser.add_argument("-r", "--recursive", action="store_true", help="include subdirectories")
     parser.add_argument(
+        "--progress",
+        action=argparse.BooleanOptionalAction,
+        default=sys.stderr.isatty(),
+        help="show per-video progress and ETA on stderr",
+    )
+    parser.add_argument(
         "--overwrite",
         action="store_true",
         help="replace matching images in existing directories",
@@ -359,6 +443,7 @@ def main(argv=None) -> int:
             resize_mode=args.resize_mode,
             workers=args.workers,
             overwrite=args.overwrite,
+            progress=args.progress,
         )
     except ValueError as exc:
         parser.error(str(exc))

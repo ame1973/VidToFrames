@@ -295,6 +295,79 @@ class ExtractionTests(unittest.TestCase):
                 vtf.extract_frames(self.video, self.output, width=20, resize_mode=mode)
         self.assertFalse(self.output.exists())
 
+    def test_progress_defaults_to_terminal_and_can_be_disabled(self):
+        for flags, active in [((), True), (("--no-progress",), False)]:
+            stream = io.StringIO()
+            with (
+                patch.object(stream, "isatty", return_value=True),
+                redirect_stderr(stream),
+                redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(
+                    vtf.main([str(self.video), "-o", str(self.output), "--overwrite", *flags]), 0
+                )
+            self.assertEqual("100%" in stream.getvalue(), active)
+            if active:
+                self.assertIn("\r", stream.getvalue())
+                self.assertTrue(stream.getvalue().endswith("\n"))
+
+    def test_progress_respects_sampling_limits_and_output_streams(self):
+        self.assertEqual(
+            self.cli(
+                self.video,
+                "-o",
+                self.output,
+                "--interval-seconds",
+                "0.1",
+                "--start-frame",
+                2,
+                "--max-frames",
+                3,
+                "--progress",
+            ),
+            0,
+        )
+        self.assertIn("0/8 frames", self.stderr.getvalue())
+        self.assertIn("100% 8/8 frames", self.stderr.getvalue())
+        self.assertNotIn("\r", self.stderr.getvalue())
+        self.assertNotIn("ETA", self.stdout.getvalue())
+        self.assertIn("Saved 3 frames", self.stdout.getvalue())
+        self.assertEqual(self.cli(self.video, "-o", self.output, "--overwrite"), 0)
+        self.assertEqual(self.stderr.getvalue(), "")
+
+    def test_progress_eta_and_throttling(self):
+        stream = io.StringIO()
+        with redirect_stderr(stream), patch.object(vtf, "perf_counter", side_effect=[0, 0.2, 2, 4]):
+            bar = vtf._Progress(100)
+            bar.update(5)
+            bar.update(50)
+            bar.finish(True)
+        self.assertNotIn("5/100", stream.getvalue())
+        self.assertIn("50% 50/100 frames ETA 00:00:02 25.0 fps", stream.getvalue())
+        self.assertEqual(len(stream.getvalue().splitlines()), 3)
+
+    def test_progress_handles_missing_or_inaccurate_metadata(self):
+        cap = Mock()
+        cap.get.return_value = float("nan")
+        self.assertIsNone(vtf._estimated_frames(cap, 0, 10, None, None))
+        cap.get.return_value = 100
+        self.assertEqual(vtf._estimated_frames(cap, 5, 10, None, 3), 26)
+        for total in [None, 2]:
+            stream = io.StringIO()
+            with redirect_stderr(stream), patch.object(vtf, "perf_counter", side_effect=[0, 1]):
+                bar = vtf._Progress(total)
+                bar.update(10)
+                bar.finish(False)
+            self.assertIn("10 frames 10.0 fps", stream.getvalue())
+            self.assertNotIn("ETA", stream.getvalue())
+            self.assertNotIn("100%", stream.getvalue())
+
+    def test_progress_does_not_finish_before_writes_succeed(self):
+        with patch.object(vtf, "_write_image", side_effect=OSError("write failed")):
+            self.assertEqual(self.cli(self.video, "-o", self.output, "--progress"), 1)
+        self.assertIn("write failed", self.stderr.getvalue())
+        self.assertNotIn("100%", self.stderr.getvalue())
+
     def test_no_input_and_empty_directory(self):
         missing = self.root / "missing"
         self.assertEqual(self.cli(missing, "-o", self.output), 1)
