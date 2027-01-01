@@ -755,3 +755,30 @@ class ExtractionTests(unittest.TestCase):
                 self.assertEqual(image[0, 0].tolist(), channels)
         with self.assertRaises(ValueError):
             next(vtf.iter_frames(self.video, color_order="other"))
+
+    def test_structured_batch_is_lazy_and_silent_and_continues_on_error(self):
+        later = self.source / "later.avi"
+        shutil.copyfile(self.video, later)
+        self.dest.mkdir(parents=True)
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(out):
+            results = vtf.iter_video_results(self.source, self.output, frame_indices=[0, 15])
+            first = next(results)
+            self.assertEqual(first.video, self.video)
+            self.assertEqual(first.saved, 0)
+            self.assertIn("already exists", first.error)
+            self.assertFalse((self.output / "later").exists())
+            self.assertEqual(
+                list(results), [vtf.VideoResult(later, self.output / "later", 2, None)]
+            )
+        self.assertEqual(out.getvalue(), "")
+
+    def test_structured_batch_preserves_recursive_collision_checks(self):
+        nested = self.source / "sub"
+        nested.mkdir()
+        (nested / "clip.MOV").touch()
+        (nested / "clip.avi").touch()
+        results = list(vtf.iter_video_results(self.source, self.output, recursive=True))
+        self.assertEqual([r.saved for r in results], [3, 0, 0])
+        self.assertTrue(all("Multiple videos" in r.error for r in results[1:]))
+        self.assertFalse((self.output / "sub").exists())

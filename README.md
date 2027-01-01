@@ -223,4 +223,15 @@ failed = process_video_directory("video", "batch", frame_interval=30, recursive=
 
 Progress is off by default in Python. Pass `progress=True` to either function to enable it.
 
+### Collect batch results
+
+`iter_video_results` takes the same arguments as `process_video_directory` without printing batch messages. Each iteration exports one video and returns a frozen `VideoResult` with the input path, destination, saved count and an optional error message. Continue after a file error or stop iterating to skip the remaining videos.
+
+```python
+from vidtoframes import iter_video_results
+
+for result in iter_video_results("video", "stills", recursive=True):
+    print(result.video, result.destination, result.saved, result.error)
+```
+
 See [CONTRIBUTING.md](https://github.com/ame1973/VidToFrames/blob/master/CONTRIBUTING.md) for tests, benchmarking and bug reports.

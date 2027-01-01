@@ -415,15 +415,17 @@ def extract_frames(
         return count
 
 
-def process_video_directory(
-    video_dir: str | Path,
-    output_dir: str | Path,
-    frame_interval: int | None = None,
-    *,
-    recursive: bool = False,
-    **options,
-) -> int:
-    """Process a directory or one video. Return the number of failed inputs."""
+@dataclass(frozen=True)
+class VideoResult:
+    """Result of one export. A failed export has zero saved images and an error message."""
+
+    video: Path
+    destination: Path
+    saved: int
+    error: str | None
+
+
+def _batch_inputs(video_dir, output_dir, recursive):
     source = Path(video_dir)
     if source.is_dir():
         paths = source.rglob("*") if recursive else source.iterdir()
@@ -442,20 +444,60 @@ def process_video_directory(
 
     targets = [Path(output_dir) / p.relative_to(root).with_suffix("") for p in videos]
     counts = Counter(str(target).casefold() for target in targets)
-    failures = total = 0
-    started = perf_counter()
+    return videos, targets, counts
+
+
+def _batch_results(inputs, frame_interval, options, *, announce):
+    videos, targets, counts = inputs
     for number, (video, target) in enumerate(zip(videos, targets), 1):
-        print(f"Processing [{number}/{len(videos)}] {video}", flush=True)
+        if announce:
+            print(f"Processing [{number}/{len(videos)}] {video}", flush=True)
         try:
             if counts[str(target).casefold()] > 1:
                 raise FileExistsError(f"Multiple videos map to {target}. Rename one.")
             saved = extract_frames(video, target.parent, frame_interval, **options)
         except (OSError, cv2.error) as exc:
+            yield VideoResult(video, target, 0, str(exc))
+        else:
+            yield VideoResult(video, target, saved, None)
+
+
+def iter_video_results(
+    video_dir: str | Path,
+    output_dir: str | Path,
+    frame_interval: int | None = None,
+    *,
+    recursive: bool = False,
+    **options,
+) -> Generator[VideoResult, None, None]:
+    """Export one video per iteration without printing batch messages.
+
+    Accept the same options as process_video_directory. Input discovery and
+    validation happen on iteration. Stop iterating to skip remaining videos.
+    """
+    inputs = _batch_inputs(video_dir, output_dir, recursive)
+    yield from _batch_results(inputs, frame_interval, options, announce=False)
+
+
+def process_video_directory(
+    video_dir: str | Path,
+    output_dir: str | Path,
+    frame_interval: int | None = None,
+    *,
+    recursive: bool = False,
+    **options,
+) -> int:
+    """Process a directory or one video. Return the number of failed inputs."""
+    inputs = _batch_inputs(video_dir, output_dir, recursive)
+    failures = total = 0
+    started = perf_counter()
+    for result in _batch_results(inputs, frame_interval, options, announce=True):
+        if result.error is not None:
             failures += 1
-            print(f"Error: {video}: {exc}", file=sys.stderr)
-            continue
-        total += saved
-        print(f"Saved {saved} frames to {target}")
+            print(f"Error: {result.video}: {result.error}", file=sys.stderr)
+        else:
+            total += result.saved
+            print(f"Saved {result.saved} frames to {result.destination}")
     elapsed = perf_counter() - started
-    print(f"{len(videos)} video(s), {failures} failed, {total} frames in {elapsed:.2f}s")
+    print(f"{len(inputs[0])} video(s), {failures} failed, {total} frames in {elapsed:.2f}s")
     return failures

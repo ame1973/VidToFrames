@@ -12,6 +12,8 @@
 
 - Request RGB arrays from `iter_frames` while keeping BGR as the default.
 
+- Collect per-video export results with `iter_video_results`.
+
 ## 0.2.0 - 2027-01-01
 
 ### Python library / Python 依赖包
