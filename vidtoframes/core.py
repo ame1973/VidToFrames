@@ -3,6 +3,7 @@
 import math
 import re
 import sys
+import warnings
 from collections import Counter, deque
 from collections.abc import Generator, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -10,8 +11,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
+from shutil import rmtree
 from string import Formatter
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 from time import perf_counter
 from typing import Literal
 
@@ -77,6 +79,50 @@ def _write_image(path, frame, params, resize):
         raise OSError(f"Could not encode {path.name}")
     with path.open("xb") as stream:
         stream.write(encoded)
+
+
+def _replace_images(staging, destination):
+    """Roll back failed updates without touching unrelated files."""
+    if not destination.is_dir() or destination.is_symlink():
+        raise OSError(f"Expected an output directory: {destination}")
+    names = [path.name for path in staging.iterdir()]
+    for name in names:
+        target = destination / name
+        if target.is_symlink() or (target.exists() and not target.is_file()):
+            raise OSError(f"Expected a regular output file: {target}")
+
+    # Keep backups outside the auto-cleaned staging area in case recovery fails.
+    backup = Path(mkdtemp(dir=destination.parent, prefix=".vidtoframes-backup-"))
+    changed = []
+    try:
+        for name in names:
+            target = destination / name
+            original = backup / name if target.exists() else None
+            if original is not None:
+                target.replace(original)
+            changed.append((target, original))
+            (staging / name).replace(target)
+    except BaseException as failure:
+        errors = []
+        for target, original in reversed(changed):
+            try:
+                if original is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    original.replace(target)
+            except OSError as exc:
+                errors.append(f"{target}: {exc}")
+        if errors:
+            raise OSError(
+                f"{failure}. Rollback incomplete. Backups in {backup}. " + ", ".join(errors)
+            ) from failure
+        backup.rmdir()
+        raise
+    try:
+        rmtree(backup)
+    except OSError as exc:
+        # The export has already committed. Report leftover files separately.
+        warnings.warn(f"Could not clean up backups in {backup}: {exc}", stacklevel=2)
 
 
 def _estimated_frames(cap, start_frame, interval, interval_seconds, max_frames):
@@ -408,8 +454,7 @@ def extract_frames(
             )
 
             if overwrite and destination.exists():
-                for path in staging.iterdir():
-                    path.replace(destination / path.name)
+                _replace_images(staging, destination)
             else:
                 staging.rename(destination)
         return count

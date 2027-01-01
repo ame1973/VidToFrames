@@ -106,6 +106,72 @@ class ExtractionTests(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "index 23"):
             next(vtf.iter_frames(self.video, start_frame=23))
 
+    def test_overwrite_preflights_all_conflicts(self):
+        self.dest.mkdir(parents=True)
+        old = self.dest / "frame_0000.jpg"
+        old.write_bytes(b"old")
+        (self.dest / "frame_0001.jpg").mkdir()
+        with patch.object(Path, "replace") as replace, self.assertRaises(OSError):
+            vtf.extract_frames(self.video, self.output, overwrite=True)
+        replace.assert_not_called()
+        self.assertEqual(old.read_bytes(), b"old")
+
+    def test_overwrite_rolls_back_replacements_and_new_images(self):
+        self.dest.mkdir(parents=True)
+        replace = Path.replace
+        for existing in (False, True):
+            for i in range(3):
+                path = self.dest / f"frame_{i:04d}.jpg"
+                if existing:
+                    path.write_bytes(bytes([i]))
+            before = {p.name: p.read_bytes() for p in self.dest.iterdir()}
+            writes = []
+
+            def fail_second(path, target):
+                if target.parent == self.dest and not path.parent.name.startswith(".vidtoframes"):
+                    writes.append(path.name)
+                    if len(writes) == 2:
+                        raise OSError("write blocked")
+                return replace(path, target)
+
+            with patch.object(Path, "replace", fail_second):
+                result = next(vtf.iter_video_results(self.video, self.output, overwrite=True))
+            self.assertIn("write blocked", result.error)
+            self.assertEqual(result.saved, 0)
+            self.assertEqual({p.name: p.read_bytes() for p in self.dest.iterdir()}, before)
+            self.assertEqual(list(self.output.iterdir()), [self.dest])
+
+    def test_failed_rollback_keeps_recoverable_backup(self):
+        self.dest.mkdir(parents=True)
+        name = "frame_0000.jpg"
+        (self.dest / name).write_bytes(b"old")
+        replace = Path.replace
+
+        def block_destination(path, target):
+            if target.parent == self.dest:
+                raise PermissionError("locked")
+            return replace(path, target)
+
+        with (
+            patch.object(Path, "replace", block_destination),
+            self.assertRaisesRegex(OSError, "Rollback incomplete") as caught,
+        ):
+            vtf.extract_frames(self.video, self.output, max_frames=1, overwrite=True)
+        (backup,) = self.output.glob(".vidtoframes-backup-*")
+        self.assertIn(str(backup), str(caught.exception))
+        self.assertEqual((backup / name).read_bytes(), b"old")
+
+    def test_backup_cleanup_warning_after_successful_overwrite(self):
+        self.dest.mkdir(parents=True)
+        old = self.dest / "frame_0000.jpg"
+        old.write_bytes(b"old")
+        with (
+            patch.object(core, "rmtree", side_effect=OSError("locked")),
+            self.assertWarnsRegex(UserWarning, "clean up backups"),
+        ):
+            self.assertEqual(vtf.extract_frames(self.video, self.output, overwrite=True), 3)
+        self.assertNotEqual(old.read_bytes(), b"old")
+
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
         cap = cv2.VideoCapture(str(self.video))

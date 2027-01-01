@@ -174,7 +174,7 @@ With `vidtoframes video -r`, `video/day1/clip.mp4` becomes `frames/day1/clip/fra
 
 - **Existing results are protected.** If the per-video directory already exists, use a new output root or explicitly pass `--overwrite`. Replacing matching images leaves other files, including extra frames from longer runs, in place. Use a fresh directory for a clean dataset.
 - Two inputs such as `clip.mov` and `clip.mp4` in the same folder map to the same target. Both are reported as failures, even with `--overwrite`. Rename one or run them separately with different output roots.
-- Each video is encoded into a temporary directory under the output parent. Allow enough free space for a complete set of images. When overwriting, the final replacements happen one file at a time.
+- Each video is encoded into a temporary directory under the output parent. Allow enough free space for a complete set of images. Overwriting checks the targets and backs up matching files before replacing them individually. On failure it attempts to restore originals and remove new files. If recovery fails, the error lists the backup directory and affected paths. Forced termination or power loss can interrupt recovery. Avoid concurrent writes to the same directory.
 
 ## Performance and troubleshooting
 
