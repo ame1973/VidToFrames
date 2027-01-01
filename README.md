@@ -10,6 +10,21 @@ vidtoframes clip.mp4 --start-frame 30 --interval 15 --max-frames 3
 
 For a clip with at least 61 frames, this saves source frames **30, 45 and 60** as `frames/clip/frame_0000.jpg`, `frame_0001.jpg` and `frame_0002.jpg`. Both source indices and output numbering start at zero.
 
+## Download the CLI
+
+Get the [latest release](https://github.com/ame1973/VidToFrames/releases/latest). Python and OpenCV are included. Select the archive by its filename ending and extract the entire folder. Keep `_internal` next to the executable.
+
+| Platform | Archive ending | Check the version in the extracted folder |
+| --- | --- | --- |
+| Windows x64 (PowerShell) | `windows-x64.zip` | `.\vidtoframes.exe --version` |
+| macOS on Apple Silicon | `macos-arm64.tar.gz` | `./vidtoframes --version` |
+| macOS on Intel | `macos-x64.tar.gz` | `./vidtoframes --version` |
+| Linux x64 (built on Ubuntu 24.04) | `linux-x64.tar.gz` | `./vidtoframes --version` |
+
+Run the examples below in a terminal, replacing `vidtoframes` with `.\vidtoframes.exe` on Windows or `./vidtoframes` on macOS and Linux. Replace `clip.mp4` with the path to your video.
+
+Compare the archive's SHA-256 with the matching line in `SHA256SUMS.txt`. Use `Get-FileHash .\archive.zip` in PowerShell, `shasum -a 256 archive.tar.gz` on macOS or `sha256sum archive.tar.gz` on Linux with the actual filename. Windows and macOS may display a warning because these builds lack publisher signing and macOS notarization.
+
 ## Install from source
 
 Use Python 3.10 or newer. From the repository root, create a virtual environment.

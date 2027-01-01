@@ -10,6 +10,21 @@ vidtoframes clip.mp4 --start-frame 30 --interval 15 --max-frames 3
 
 如果视频至少有 61 帧，这条命令会提取源视频中编号为 **30、45、60** 的三帧，依次保存为 `frames/clip/frame_0000.jpg`、`frame_0001.jpg` 和 `frame_0002.jpg`。源帧号和输出序号都从 0 开始。
 
+## 直接下载命令行工具
+
+打开[最新版本](https://github.com/ame1973/VidToFrames/releases/latest)，在 **Assets** 中按文件名后缀选择压缩包。完整解压并保留可执行文件旁的 `_internal` 目录。压缩包已包含 Python 和 OpenCV，无需单独安装。
+
+| 平台 | 压缩包后缀 | 在解压目录中查看版本 |
+| --- | --- | --- |
+| Windows x64（PowerShell） | `windows-x64.zip` | `.\vidtoframes.exe --version` |
+| macOS（Apple 芯片） | `macos-arm64.tar.gz` | `./vidtoframes --version` |
+| macOS（Intel 芯片） | `macos-x64.tar.gz` | `./vidtoframes --version` |
+| Linux x64（在 Ubuntu 24.04 上构建） | `linux-x64.tar.gz` | `./vidtoframes --version` |
+
+在解压目录打开终端。使用下方示例时，Windows 用户将 `vidtoframes` 换成 `.\vidtoframes.exe`，macOS 和 Linux 用户换成 `./vidtoframes`，再将 `clip.mp4` 换成实际视频路径。
+
+下载后可将压缩包的 SHA-256 与 `SHA256SUMS.txt` 中对应的一行比对。Windows PowerShell 使用 `Get-FileHash .\archive.zip`，macOS 使用 `shasum -a 256 archive.tar.gz`，Linux 使用 `sha256sum archive.tar.gz`。请替换为实际文件名。Windows 版未做发布者签名，macOS 版未做开发者签名和公证，首次运行时系统可能会提示安全警告。
+
 ## 从源码安装
 
 请使用 Python 3.10 或更高版本。在仓库根目录创建虚拟环境。
