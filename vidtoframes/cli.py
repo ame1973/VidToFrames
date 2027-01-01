@@ -8,7 +8,13 @@ from pathlib import Path
 
 from . import __version__
 from ._sampling import Sampling
-from .core import _Resize, _validate_options, process_video_directory, video_info
+from .core import (
+    _Resize,
+    _validate_options,
+    _validate_template,
+    process_video_directory,
+    video_info,
+)
 
 
 def main(argv=None) -> int:
@@ -49,6 +55,9 @@ def main(argv=None) -> int:
         "--start-frame", type=int, default=0, help="first source frame (default: %(default)s)"
     )
     parser.add_argument("--max-frames", type=int, help="image limit per video (default: unlimited)")
+    parser.add_argument(
+        "--filename-template", help="name without extension, e.g. {video}_{frame:06d}"
+    )
     parser.add_argument(
         "-f",
         "--format",
@@ -103,6 +112,8 @@ def main(argv=None) -> int:
         )
         Sampling(**selection)
         _validate_options(args.format, args.jpeg_quality, args.workers)
+        if args.filename_template is not None:
+            _validate_template(args.filename_template)
         _Resize(args.width, args.height, args.resize_mode)
         failed = process_video_directory(
             args.input,
@@ -110,6 +121,7 @@ def main(argv=None) -> int:
             recursive=args.recursive,
             **selection,
             image_format=args.format,
+            filename_template=args.filename_template,
             jpeg_quality=args.jpeg_quality,
             width=args.width,
             height=args.height,

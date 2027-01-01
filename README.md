@@ -138,6 +138,12 @@ The CLI shows a progress bar when standard error is a terminal. Use `--no-progre
 
 The bar tracks **source frames read**, including skipped frames. The summary counts saved images. The estimate accounts for `--max-frames` and uses the reported FPS for timed sampling. It can vary with encoding speed and video metadata. When the source length is unknown or underestimated, only the frame count and speed are shown during processing. Completion is reported after all writes succeed.
 
+### Name exported images
+
+`vidtoframes clip.mp4 --frame-indices 15 30 --filename-template "{video}_{frame:06d}_{time_ms}"` writes names like `clip_000015_600.jpg` at 25 FPS. In Python pass `filename_template` to `extract_frames` or `process_video_directory`.
+
+Include `{frame}` (source index) or `{index}` (output number), both zero-based. Optional fields are `{video}` (stem) and `{time_ms}` (rounded milliseconds since the first video frame, requires timestamps or FPS). Numeric fields accept zero padding up to 12 digits. Omit the extension and directory. The default is `frame_{index:04d}`.
+
 ## Files and reruns
 
 Directory scans match `.mp4`, `.avi`, `.mov`, `.mkv`, `.webm` and `.m4v` case-insensitively. You can pass other files directly. Decoding depends on the codecs available to OpenCV.

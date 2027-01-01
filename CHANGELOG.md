@@ -6,6 +6,8 @@
 
 - Inspect video dimensions, frame rate, frame count and estimated duration with `video_info` or `--info`.
 
+- Customize image filenames with source indices, output numbers, video names and timestamps.
+
 ## 0.2.0 - 2027-01-01
 
 ### Python library / Python 依赖包

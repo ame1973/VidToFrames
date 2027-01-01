@@ -1,6 +1,7 @@
 """Extract numbered images from local videos using OpenCV."""
 
 import math
+import re
 import sys
 from collections import Counter, deque
 from collections.abc import Generator, Sequence
@@ -9,6 +10,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
+from string import Formatter
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
@@ -193,7 +195,7 @@ def video_info(video_path: str | Path) -> VideoInfo:
 
 
 @contextmanager
-def _open_frames(video, options, progress=False):
+def _open_frames(video, options, progress=False, *, need_time=False):
     with _capture(video) as cap:
         bar = None
         if progress:
@@ -213,7 +215,7 @@ def _open_frames(video, options, progress=False):
                     options.max_frames,
                 )
             bar = _Progress(total)
-        frames = sample_frames(cap, options, bar)
+        frames = sample_frames(cap, options, bar, need_time=need_time)
         completed = False
         try:
             yield islice(frames, options.max_frames)
@@ -223,13 +225,44 @@ def _open_frames(video, options, progress=False):
                 bar.finish(completed)
 
 
-def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize):
+def _validate_template(template):
+    """Allow plain fields and bounded decimal padding, never paths or expressions."""
+    if not isinstance(template, str):
+        raise ValueError("filename-template must be a string")
+    fields = set()
+    for text, name, spec, conversion in Formatter().parse(template):
+        if re.search(r'[<>:"/\\|?*\x00-\x1f]', text):
+            raise ValueError("filename-template must be a portable filename without a path")
+        if name is None:
+            continue
+        if name not in {"video", "frame", "index", "time_ms"} or conversion is not None:
+            raise ValueError("use only {video}, {frame}, {index} and {time_ms}")
+        if spec and (name == "video" or not re.fullmatch(r"0(?:[1-9]|1[0-2])d", spec)):
+            raise ValueError("only zero padding from 01d through 012d is supported")
+        fields.add(name)
+    if not fields.intersection({"index", "frame"}):
+        raise ValueError("include {index} or {frame} in filename-template")
+    return "time_ms" in fields
+
+
+def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize, template, stem):
     params = [cv2.IMWRITE_JPEG_QUALITY, jpeg_quality] if image_format == "jpg" else []
     count = 0
     pending = deque()
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for _, frame, _ in frames:
-            path = staging / f"frame_{count:04d}.{image_format}"
+        for index, frame, ms in frames:
+            if template is None:
+                name = f"frame_{count:04d}"
+            else:
+                name = template.format(
+                    video=stem,
+                    index=count,
+                    frame=index,
+                    time_ms=round(ms) if ms is not None else None,
+                )
+                if re.search(r'[<>:"/\\|?*\x00-\x1f]', name):
+                    raise OSError("Video name contains characters unsafe for output filenames")
+            path = staging / f"{name}.{image_format}"
             if workers == 1:
                 _write_image(path, frame, params, resize)
             else:
@@ -303,6 +336,7 @@ def extract_frames(
     frame_indices: Sequence[int] | None = None,
     timestamps: Sequence[float] | None = None,
     image_format: str = "jpg",
+    filename_template: str | None = None,
     jpeg_quality: int = 95,
     width: int | None = None,
     height: int | None = None,
@@ -329,6 +363,7 @@ def extract_frames(
         timestamps,
     )
     _validate_options(image_format, jpeg_quality, workers)
+    need_time = filename_template is not None and _validate_template(filename_template)
     resize = _Resize(width, height, resize_mode)
     video = _video_path(video_path)
     if video.stem in {".", ".."}:
@@ -339,12 +374,21 @@ def extract_frames(
     if destination.exists() and not overwrite:
         raise FileExistsError(f"{destination} already exists. Use -o or --overwrite.")
 
-    with _open_frames(video, options, progress) as frames:
+    with _open_frames(video, options, progress, need_time=need_time) as frames:
         destination.parent.mkdir(parents=True, exist_ok=True)
         # Stage on the same filesystem. Failed encodes leave old outputs intact.
         with TemporaryDirectory(dir=destination.parent) as tmp:
             staging = Path(tmp)
-            count = _save_frames(frames, staging, image_format, jpeg_quality, workers, resize)
+            count = _save_frames(
+                frames,
+                staging,
+                image_format,
+                jpeg_quality,
+                workers,
+                resize,
+                filename_template,
+                video.stem,
+            )
 
             if overwrite and destination.exists():
                 for path in staging.iterdir():

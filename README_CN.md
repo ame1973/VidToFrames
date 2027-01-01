@@ -138,6 +138,12 @@ Python 中使用下划线参数名，例如 `iter_frames("clip.mp4", timestamps=
 
 进度条统计**已读取的源帧数**，包括跳过的帧。最终汇总统计保存的图片数。预计剩余时间会考虑 `--max-frames`，按时间抽帧时会用视频报告的帧率估算，实际耗时受编码速度和视频元数据影响。总帧数未知或读取数量超过预估时，处理过程中只显示已读帧数和速度。图片全部写入成功后才会显示完成。
 
+### 自定义导出文件名
+
+`vidtoframes clip.mp4 --frame-indices 15 30 --filename-template "{video}_{frame:06d}_{time_ms}"` 在 25 FPS 视频上生成类似 `clip_000015_600.jpg` 的文件名。Python 中给 `extract_frames` 或 `process_video_directory` 传入 `filename_template`。
+
+必须包含 `{frame}`（源帧号）或 `{index}`（输出序号），两者均从 0 开始。还可加入 `{video}`（视频名，不含扩展名）和 `{time_ms}`（从视频首帧算起的毫秒数，取整，需时间戳或帧率）。数字可补零至 12 位。请省略目录和扩展名，默认模板为 `frame_{index:04d}`。
+
 ## 输出目录和重复运行
 
 扫描目录时识别 `.mp4`、`.avi`、`.mov`、`.mkv`、`.webm` 和 `.m4v`，扩展名不区分大小写。其他格式可以直接指定文件路径。能否读取取决于本机 OpenCV 可用的解码器。

@@ -594,3 +594,52 @@ class ExtractionTests(unittest.TestCase):
             cap.grab.assert_not_called()
             cap.release.assert_called_once()
         self.assertEqual(self.cli(self.source, "--info"), 1)
+
+    def test_filename_template_uses_absolute_source_time_and_export_order(self):
+        code = self.cli(
+            self.video,
+            "-o",
+            self.output,
+            "--start-frame",
+            3,
+            "-i",
+            5,
+            "--max-frames",
+            2,
+            "-f",
+            "png",
+            "--filename-template",
+            "{video}_{index:02d}_第{frame}帧_{time_ms}",
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            sorted(p.name for p in self.dest.iterdir()),
+            ["clip_00_第3帧_120.png", "clip_01_第8帧_320.png"],
+        )
+
+    def test_invalid_templates_do_not_create_files(self):
+        for template in (
+            "../{index}",
+            r"C:\{frame}",
+            "{video}",
+            "{frame!r}",
+            "{frame.x}",
+            "{index:{frame}}",
+            "{frame:099d}",
+            "{video[0]}{index}",
+            "{index",
+            "",
+        ):
+            with self.subTest(template=template), self.assertRaises(ValueError):
+                vtf.extract_frames(self.video, self.output, filename_template=template)
+        self.assertFalse(self.output.exists())
+
+    def test_template_without_time_does_not_require_fps(self):
+        with patch.object(cv2, "VideoCapture") as capture:
+            cap = capture.return_value
+            cap.retrieve.return_value = True, np.zeros((4, 4, 3), np.uint8)
+            vtf.extract_frames(
+                self.video, self.output, frame_indices=[1], filename_template="{frame}"
+            )
+            cap.get.assert_not_called()
+            self.assertTrue((self.dest / "1.jpg").is_file())
