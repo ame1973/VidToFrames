@@ -2,7 +2,21 @@
 
 ## Unreleased
 
-## 1.0.0 - Unreleased
+## 1.0.0 - 2027-01-01
+
+### Install or upgrade / 安装或升级
+
+Install from [PyPI](https://pypi.org/project/vidtoframes/1.0.0/) with Python 3.10+ or download one executable from **Assets** for Windows x64, macOS ARM64, macOS Intel or Linux x64. On macOS and Linux, give the downloaded file execute permission with `chmod +x`. Check the download against `SHA256SUMS.txt`.
+
+使用 Python 3.10 及以上版本可从 PyPI 安装。也可在 **Assets** 中下载 Windows x64、macOS Apple 芯片、macOS Intel 或 Linux x64 对应的单文件程序。macOS 和 Linux 需用 `chmod +x` 添加执行权限。可通过 `SHA256SUMS.txt` 核对文件。
+
+```sh
+python -m pip install --upgrade vidtoframes==1.0.0
+python -m vidtoframes --version
+vidtoframes clip.mp4 --timestamps 0 0.5 1 --filename-template "{video}_{frame:06d}"
+```
+
+[English guide](https://github.com/ame1973/VidToFrames/blob/v1.0.0/README.md) · [中文指南](https://github.com/ame1973/VidToFrames/blob/v1.0.0/README_CN.md)
 
 ### Sampling and Python API / 抽帧与 Python 接口
 

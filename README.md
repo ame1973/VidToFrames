@@ -4,13 +4,22 @@
 
 Extract numbered JPEG or PNG images from one video or a directory of videos. You can also [read sampled frames directly in Python](#python-api). VidToFrames (formerly VideoFramer) runs locally with OpenCV.
 
+## Install from PyPI
+
+Install [VidToFrames](https://pypi.org/project/vidtoframes/) in a Python 3.10+ virtual environment to use both the CLI and the Python API.
+
+```sh
+python -m pip install --upgrade vidtoframes
+python -m vidtoframes --version
+```
+
+For example, start at frame 30 and save one image every 15 frames.
+
 ```sh
 vidtoframes clip.mp4 --start-frame 30 --interval 15 --max-frames 3
 ```
 
 For a clip with at least 61 frames, this saves source frames **30, 45 and 60** as `frames/clip/frame_0000.jpg`, `frame_0001.jpg` and `frame_0002.jpg`. Both source indices and output numbering start at zero.
-
-This guide covers **1.0.0 source**. For v0.2.0 downloads see the [versioned guide](https://github.com/ame1973/VidToFrames/blob/v0.2.0/README.md). To try the new features, run `python -m pip install .` from this checkout.
 
 ## Download the CLI
 
@@ -177,7 +186,7 @@ The reader advances sequentially and retrieves only selected frames. A bounded q
 
 ## Python API
 
-Use Python 3.10+ with NumPy and `opencv-python`. Install the checkout with `python -m pip install .`. For a released build, download a wheel from [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) and install it with `python -m pip install ./filename.whl`, substituting the downloaded filename. Check the version with `python -m vidtoframes --version`.
+To use VidToFrames in another project, add `"vidtoframes>=1.0,<2"` to `[project].dependencies` in `pyproject.toml`. For an exact version use `python -m pip install vidtoframes==1.0.0`. You can also download the wheel from [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) and run `python -m pip install ./vidtoframes-1.0.0-py3-none-any.whl` in the download folder.
 
 ### 1.x compatibility
 

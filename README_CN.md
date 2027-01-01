@@ -4,13 +4,22 @@
 
 VidToFrames（原名 VideoFramer）用 OpenCV 在本地按帧号或时间间隔抽帧。可以从单个视频或整个目录导出 JPG 和 PNG，也可以[在 Python 中直接读取图像](#python-调用)。
 
+## 从 PyPI 安装
+
+使用 Python 3.10 或更高版本，在虚拟环境中安装 [VidToFrames](https://pypi.org/project/vidtoframes/)。安装后可直接使用命令行和 Python 接口。
+
+```sh
+python -m pip install --upgrade vidtoframes
+python -m vidtoframes --version
+```
+
+例如，从第 30 帧开始，每隔 15 帧保存一张图片。
+
 ```sh
 vidtoframes clip.mp4 --start-frame 30 --interval 15 --max-frames 3
 ```
 
 如果视频至少有 61 帧，这条命令会提取源视频中编号为 **30、45、60** 的三帧，依次保存为 `frames/clip/frame_0000.jpg`、`frame_0001.jpg` 和 `frame_0002.jpg`。源帧号和输出序号都从 0 开始。
-
-本页介绍 **1.0.0 源码**。如使用 v0.2.0 下载版，请查看[对应文档](https://github.com/ame1973/VidToFrames/blob/v0.2.0/README_CN.md)。新功能可在本仓库根目录用 `python -m pip install .` 安装。
 
 ## 直接下载命令行工具
 
@@ -177,7 +186,7 @@ Python 中使用下划线参数名，例如 `iter_frames("clip.mp4", timestamps=
 
 ## Python 调用
 
-使用 Python 3.10 或更高版本，依赖 NumPy 和 `opencv-python`。安装当前检出的代码请运行 `python -m pip install .`。要使用已经发布的版本，请到 [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) 下载对应的 wheel 后用 `python -m pip install ./文件名.whl` 安装。运行 `python -m vidtoframes --version` 确认版本。
+在其他项目的 `pyproject.toml` 中，可将 `"vidtoframes>=1.0,<2"` 加入 `[project].dependencies`。如需固定版本，请用 `python -m pip install vidtoframes==1.0.0`。也可从 [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) 下载 wheel，在下载目录执行 `python -m pip install ./vidtoframes-1.0.0-py3-none-any.whl`。
 
 ### 1.x 兼容性
 
