@@ -1,4 +1,11 @@
-
 .DS_Store
-.venv
+.venv/
 .vscode/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.cache/
+.ruff_cache/
+.pytest_cache/
