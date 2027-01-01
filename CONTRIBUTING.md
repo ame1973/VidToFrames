@@ -55,6 +55,14 @@ For a memory check, generate a short 4K clip using `testsrc2=size=3840x2160:rate
 
 Each implementation gets a warm-up and a fresh directory for every run. The script alternates the execution order and reports median elapsed times. File verification and cleanup happen outside the timer. Include versions, video properties, worker count and any unusual variation with your results. Performance depends on the decoder, CPU, storage and system load.
 
+### Check sparse seeks before comparing speed
+
+```sh
+python -m benchmarks.seek sample.mp4 15 120 285 --runs 3
+```
+
+This experiment compares direct OpenCV seeks against sequential `iter_frames` on the same input. It checks decoded pixel hashes and shapes outside the timer and exits with an error on a mismatch. Try isolated late frames, clustered targets and both constant and variable frame rates. Matching pixels on one clip cannot establish accuracy on other inputs, especially when several frames are visually identical. The library always reads sequentially.
+
 ## Publish a release
 
 1. Set `__version__` in `vidtoframes/__init__.py`. Setuptools and the bundled CLI read the same value. Move the release notes under a new `## X.Y.Z - YYYY-MM-DD` heading below Unreleased in `CHANGELOG.md`. Use the UTC release date and keep the notes readable on GitHub.
