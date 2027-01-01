@@ -2,3 +2,5 @@
 opencv-python-headless==4.14.0.94
 numpy==2.4.6
 pyinstaller==6.22.3
+# Only used to create the H.264 test input, never bundled with the CLI.
+imageio-ffmpeg==0.6.0

@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import cv2
+import imageio_ffmpeg
 import numpy as np
 
 from video_to_frames import __version__
@@ -28,14 +29,17 @@ def smoke_test(archive, folder):
             raise RuntimeError(f"Unexpected executable version: {version}")
 
         clip = root / "sample clip.mp4"
-        writer = cv2.VideoWriter(str(clip), cv2.VideoWriter_fourcc(*"mp4v"), 25, (64, 48))
-        if not writer.isOpened():
-            raise RuntimeError("Cannot create smoke test video")
+        # The extractor only needs to decode video. OpenCV's available
+        # encoders differ between platforms, so create the fixture independently.
+        writer = imageio_ffmpeg.write_frames(
+            str(clip), (64, 48), fps=25, codec="libx264", pix_fmt_in="rgb24"
+        )
         try:
+            next(writer)
             for i in range(10):
-                writer.write(np.full((48, 64, 3), i * 20, dtype=np.uint8))
+                writer.send(np.full((48, 64, 3), i * 20, dtype=np.uint8).tobytes())
         finally:
-            writer.release()
+            writer.close()
 
         for fmt in ("jpg", "png"):
             subprocess.run(
