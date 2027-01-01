@@ -322,6 +322,25 @@ class ExtractionTests(unittest.TestCase):
             count = core._save_frames(frames(), self.root, "jpg", 95, 8, None, None, "clip")
         self.assertEqual(count, 3)
 
+    def test_publish_retries_transient_windows_locks_only(self):
+        locked = PermissionError("locked")
+        locked.winerror = 5
+        staging = Mock()
+        with patch.object(core, "sleep") as sleep:
+            staging.rename.side_effect = [locked, self.dest]
+            core._publish_directory(staging, self.dest)
+            sleep.assert_called_once()
+            sleep.reset_mock()
+            staging.rename.side_effect = locked
+            with self.assertRaises(PermissionError):
+                core._publish_directory(staging, self.dest)
+            self.assertEqual(sleep.call_count, 3)
+            sleep.reset_mock()
+            self.dest.mkdir(parents=True)
+            with self.assertRaises(PermissionError):
+                core._publish_directory(staging, self.dest)
+            sleep.assert_not_called()
+
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
         cap = cv2.VideoCapture(str(self.video))

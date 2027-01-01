@@ -15,7 +15,7 @@ from queue import SimpleQueue
 from shutil import rmtree
 from string import Formatter
 from tempfile import TemporaryDirectory, mkdtemp
-from time import perf_counter
+from time import perf_counter, sleep
 from typing import Literal
 
 import cv2
@@ -80,6 +80,18 @@ def _write_image(path, frame, params, resize):
         raise OSError(f"Could not encode {path.name}")
     with path.open("xb") as stream:
         stream.write(encoded)
+
+
+def _publish_directory(staging, destination):
+    """Allow a short grace period for transient Windows directory locks."""
+    for delay in (0.02, 0.05, 0.1):
+        try:
+            return staging.rename(destination)
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) not in {5, 32, 33} or destination.exists():
+                raise
+            sleep(delay)
+    return staging.rename(destination)
 
 
 def _replace_images(staging, destination):
@@ -498,7 +510,7 @@ def _prepare_export(
                 if overwrite and destination.exists():
                     _replace_images(staging, destination)
                 else:
-                    staging.rename(destination)
+                    _publish_directory(staging, destination)
             return count
 
     return export
