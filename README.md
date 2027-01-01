@@ -1,6 +1,6 @@
 # VidToFrames
 
-[简体中文](README_CN.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+[简体中文](https://github.com/ame1973/VidToFrames/blob/master/README_CN.md) · [Contributing](https://github.com/ame1973/VidToFrames/blob/master/CONTRIBUTING.md) · [Changelog](https://github.com/ame1973/VidToFrames/blob/master/CHANGELOG.md) · [MIT license](https://github.com/ame1973/VidToFrames/blob/master/LICENSE)
 
 Extract numbered JPEG or PNG images from one video or a directory of videos. You can also [read sampled frames directly in Python](#python-api). VidToFrames (formerly VideoFramer) runs locally with OpenCV.
 
@@ -142,13 +142,15 @@ The reader advances sequentially and retrieves only selected frames. A bounded q
 
 ## Python API
 
-The new `vidtoframes` import and `iter_frames` are available in the development version after v0.1.1. Install the development branch in a fresh Python 3.10+ environment or use `python -m pip install .` in a checkout.
+Starting in v0.2.0, use `vidtoframes` with Python 3.10+. Install from [PyPI](https://pypi.org/project/vidtoframes/) once listed, or download the matching wheel from [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) and install it locally.
 
 ```sh
-python -m pip install "https://github.com/ame1973/VidToFrames/archive/refs/heads/master.zip"
+python -m pip install vidtoframes==0.2.0
+# GitHub wheel
+python -m pip install ./vidtoframes-0.2.0-py3-none-any.whl
 ```
 
-To pin a dependency in another project's `pyproject.toml`, add `"vidtoframes @ https://github.com/ame1973/VidToFrames/archive/COMMIT_SHA.zip"` to `[project].dependencies`, replacing `COMMIT_SHA` with the tested commit hash. The wheel uses NumPy and `opencv-python`. Avoid mixing different OpenCV packages in one environment.
+To pin the PyPI version, add `"vidtoframes==0.2.0"` to `[project].dependencies` in `pyproject.toml`. The package uses NumPy and `opencv-python`.
 
 Existing `video_to_frames` imports still work. Run the CLI with `python -m vidtoframes` or `vidtoframes`.
 
@@ -191,4 +193,4 @@ failed = process_video_directory("video", "batch", frame_interval=30, recursive=
 
 Progress is off by default in Python. Pass `progress=True` to either function to enable it.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, benchmarking and bug reports.
+See [CONTRIBUTING.md](https://github.com/ame1973/VidToFrames/blob/master/CONTRIBUTING.md) for tests, benchmarking and bug reports.

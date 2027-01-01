@@ -142,13 +142,15 @@ vidtoframes --help
 
 ## Python 调用
 
-下文的 `vidtoframes` 导入方式和 `iter_frames` 在 v0.1.1 之后的开发版中提供。在新的 Python 3.10 或更高版本环境中安装开发分支，或在当前源码目录运行 `python -m pip install .`。
+从 v0.2.0 起，Python 3.10 及以上的项目可以直接使用 `vidtoframes`。在 [PyPI](https://pypi.org/project/vidtoframes/) 上架后可用以下命令安装，也可从 [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) 下载对应版本的 wheel 后在本地安装。
 
 ```sh
-python -m pip install "https://github.com/ame1973/VidToFrames/archive/refs/heads/master.zip"
+python -m pip install vidtoframes==0.2.0
+# GitHub wheel
+python -m pip install ./vidtoframes-0.2.0-py3-none-any.whl
 ```
 
-在其他项目的 `pyproject.toml` 中，可向 `[project]` 下的 `dependencies` 列表添加 `"vidtoframes @ https://github.com/ame1973/VidToFrames/archive/COMMIT_SHA.zip"`，将 `COMMIT_SHA` 替换为已验证的提交哈希即可固定版本。安装包依赖 NumPy 和 `opencv-python`，请避免在同一环境混装多种 OpenCV 包。
+可在 `pyproject.toml` 的 `[project].dependencies` 中添加 `"vidtoframes==0.2.0"` 来固定 PyPI 版本。依赖 NumPy 和 `opencv-python`。
 
 旧的 `video_to_frames` 导入方式仍可用。命令行可用 `python -m vidtoframes` 或 `vidtoframes` 启动。
 

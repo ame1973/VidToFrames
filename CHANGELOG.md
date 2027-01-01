@@ -2,9 +2,33 @@
 
 ## Unreleased
 
-- Import the library as `vidtoframes` or run `python -m vidtoframes`. Existing `video_to_frames` imports and the standalone CLI remain supported.
-- Stream source indices and NumPy BGR images with `iter_frames`, using the same sampling and resizing as image export without encoding or writing files.
-- Build and test a wheel from the source distribution. Include both Python packages alongside the four executables in future GitHub releases.
+## 0.2.0 - 2027-01-01
+
+### Python library / Python 依赖包
+
+Use VidToFrames in a Python 3.10+ project. Download the wheel from **Assets** and install it with the command below. The four standalone CLI downloads still work without Python.
+
+现在可以在 Python 3.10 及以上的项目中直接调用 VidToFrames。从 **Assets** 下载 wheel 后运行以下命令。四个单文件命令行版本仍然无需安装 Python。
+
+```sh
+python -m pip install ./vidtoframes-0.2.0-py3-none-any.whl
+python -m vidtoframes --version
+```
+
+```python
+from vidtoframes import iter_frames
+
+for index, image in iter_frames("clip.mp4", interval_seconds=0.5, width=640):
+    print(index, image.shape)
+```
+
+- Read sampled BGR images and source indices without saving intermediate files. Sampling and resizing match image export.
+- Keep using `extract_frames`, `process_video_directory` and existing `video_to_frames` imports.
+- Verify the wheel built from the source archive and include both with the standalone downloads and SHA-256 checksums.
+
+直接读取源帧号和 NumPy BGR 图像，采样和缩放规则与导出图片一致，无需写入中间文件。保留旧版导入方式和批处理接口。发布文件包含经过安装测试的 wheel、源码包、四个平台构建和 SHA-256 校验清单。
+
+[English guide](https://github.com/ame1973/VidToFrames/blob/v0.2.0/README.md) · [中文指南](https://github.com/ame1973/VidToFrames/blob/v0.2.0/README_CN.md)
 
 ## 0.1.1 - 2027-01-01
 
