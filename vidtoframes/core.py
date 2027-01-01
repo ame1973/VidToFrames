@@ -3,7 +3,9 @@
 import math
 import sys
 from collections import Counter, deque
+from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
@@ -11,6 +13,8 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 
 import cv2
+import numpy as np
+from numpy.typing import NDArray
 
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
 
@@ -183,8 +187,39 @@ def _sample_frames(cap, start_frame, interval, interval_seconds, bar):
             ok, frame = cap.retrieve()
             if not ok or frame is None:
                 raise OSError(f"Could not decode frame {index}")
-            yield frame
+            yield index, frame
         index += 1
+    if index <= start_frame:
+        raise OSError(f"No readable frame at index {start_frame}")
+
+
+def _video_path(video_path: str | Path) -> Path:
+    video = Path(video_path)
+    if not video.is_file():
+        raise FileNotFoundError(f"Video file not found: {video}")
+    return video
+
+
+@contextmanager
+def _open_frames(video, frame_interval, interval_seconds, start_frame, max_frames, progress=False):
+    bar = None
+    completed = False
+    cap = cv2.VideoCapture(str(video))
+    try:
+        if not cap.isOpened():
+            raise OSError(f"Could not open video: {video}")
+        interval = frame_interval or 10
+        if progress:
+            bar = _Progress(
+                _estimated_frames(cap, start_frame, interval, interval_seconds, max_frames)
+            )
+        frames = _sample_frames(cap, start_frame, interval, interval_seconds, bar)
+        yield islice(frames, max_frames)
+        completed = True
+    finally:
+        cap.release()
+        if bar is not None:
+            bar.finish(completed)
 
 
 def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize):
@@ -192,7 +227,7 @@ def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize):
     count = 0
     pending = deque()
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for frame in frames:
+        for _, frame in frames:
             path = staging / f"frame_{count:04d}.{image_format}"
             if workers == 1:
                 _write_image(path, frame, params, resize)
@@ -207,9 +242,7 @@ def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize):
     return count
 
 
-def _validate_options(
-    frame_interval, start_frame, max_frames, image_format, jpeg_quality, workers, interval_seconds
-):
+def _validate_sampling(frame_interval, interval_seconds, start_frame, max_frames):
     if interval_seconds is not None:
         if frame_interval is not None:
             raise ValueError("interval and interval-seconds are mutually exclusive")
@@ -221,17 +254,49 @@ def _validate_options(
             raise ValueError("interval-seconds must be a finite positive number")
     for name, value in (
         ("interval", 10 if frame_interval is None else frame_interval),
-        ("workers", workers),
         ("max-frames", max_frames if max_frames is not None else 1),
     ):
         if not isinstance(value, int) or value < 1:
             raise ValueError(f"{name} must be a positive integer")
     if not isinstance(start_frame, int) or start_frame < 0:
         raise ValueError("start-frame must be a non-negative integer")
+
+
+def _validate_options(
+    frame_interval, start_frame, max_frames, image_format, jpeg_quality, workers, interval_seconds
+):
+    _validate_sampling(frame_interval, interval_seconds, start_frame, max_frames)
+    if not isinstance(workers, int) or workers < 1:
+        raise ValueError("workers must be a positive integer")
     if image_format not in {"jpg", "png"}:
         raise ValueError("format must be jpg or png")
     if not isinstance(jpeg_quality, int) or not 0 <= jpeg_quality <= 100:
         raise ValueError("JPEG quality must be an integer from 0 to 100")
+
+
+def iter_frames(
+    video_path: str | Path,
+    frame_interval: int | None = None,
+    *,
+    interval_seconds: float | None = None,
+    start_frame: int = 0,
+    max_frames: int | None = None,
+    width: int | None = None,
+    height: int | None = None,
+    resize_mode: str = "fit",
+) -> Generator[tuple[int, NDArray[np.uint8]], None, None]:
+    """Yield (zero-based source index, BGR image) pairs without writing files.
+
+    Sampling and resizing match extract_frames. Validation and opening happen
+    on first iteration. Exhaust or close the generator to release the video.
+    """
+    _validate_sampling(frame_interval, interval_seconds, start_frame, max_frames)
+    resize = _Resize(width, height, resize_mode)
+    with _open_frames(
+        _video_path(video_path), frame_interval, interval_seconds, start_frame, max_frames
+    ) as frames:
+        for index, frame in frames:
+            yield index, resize.apply(frame)
 
 
 def extract_frames(
@@ -268,9 +333,7 @@ def extract_frames(
         interval_seconds,
     )
     resize = _Resize(width, height, resize_mode)
-    video = Path(video_path)
-    if not video.is_file():
-        raise FileNotFoundError(f"Video file not found: {video}")
+    video = _video_path(video_path)
     if video.stem in {".", ".."}:
         raise OSError(f"Invalid video name: {video.name}")
     destination = Path(output_dir) / video.stem
@@ -279,39 +342,21 @@ def extract_frames(
     if destination.exists() and not overwrite:
         raise FileExistsError(f"{destination} already exists. Use -o or --overwrite.")
 
-    bar = None
-    completed = False
-    cap = cv2.VideoCapture(str(video))
-    try:
-        if not cap.isOpened():
-            raise OSError(f"Could not open video: {video}")
-        interval = frame_interval or 10
-        if progress:
-            bar = _Progress(
-                _estimated_frames(cap, start_frame, interval, interval_seconds, max_frames)
-            )
+    with _open_frames(
+        video, frame_interval, interval_seconds, start_frame, max_frames, progress
+    ) as frames:
         destination.parent.mkdir(parents=True, exist_ok=True)
         # Stage on the same filesystem. Failed encodes leave old outputs intact.
         with TemporaryDirectory(dir=destination.parent) as tmp:
             staging = Path(tmp)
-            frames = _sample_frames(cap, start_frame, interval, interval_seconds, bar)
-            count = _save_frames(
-                islice(frames, max_frames), staging, image_format, jpeg_quality, workers, resize
-            )
-            if not count:
-                raise OSError(f"No readable frame at index {start_frame}")
+            count = _save_frames(frames, staging, image_format, jpeg_quality, workers, resize)
 
             if overwrite and destination.exists():
                 for path in staging.iterdir():
                     path.replace(destination / path.name)
             else:
                 staging.rename(destination)
-        completed = True
         return count
-    finally:
-        cap.release()
-        if bar is not None:
-            bar.finish(completed)
 
 
 def process_video_directory(

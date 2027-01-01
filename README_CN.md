@@ -2,7 +2,7 @@
 
 [English](README.md) · [贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md) · [MIT 许可证](LICENSE)
 
-VidToFrames（原名 VideoFramer）用 Python 和 OpenCV 在本地按帧号或时间间隔提取 JPG 或 PNG 图片。可以处理单个视频，也可以批量处理整个目录。
+VidToFrames（原名 VideoFramer）用 OpenCV 在本地按帧号或时间间隔抽帧。可以从单个视频或整个目录导出 JPG 和 PNG，也可以[在 Python 中直接读取图像](#python-调用)。
 
 ```sh
 vidtoframes clip.mp4 --start-frame 30 --interval 15 --max-frames 3
@@ -142,8 +142,36 @@ vidtoframes --help
 
 ## Python 调用
 
+在 Python 3.10 或更高版本的环境中，从当前源码目录运行 `python -m pip install .`。下文的 `vidtoframes` 导入方式和 `iter_frames` 在 v0.1.1 之后的开发版中提供。旧的 `video_to_frames` 导入方式仍可用。命令行可用 `python -m vidtoframes` 或 `vidtoframes` 启动。
+
+### 在内存中处理图像
+
 ```python
-from video_to_frames import extract_frames, process_video_directory
+from vidtoframes import iter_frames
+
+for index, image in iter_frames("clip.mp4", interval_seconds=0.5, width=640):
+    print(index, image.shape, image.mean())
+```
+
+每次迭代返回从 0 开始的**源帧号**和一张 NumPy `uint8` 图像。数组形状为（高、宽、通道数），颜色通道顺序为 OpenCV 使用的 BGR。程序按需读取，不编码、不写图片。例如设置 `start_frame=3, frame_interval=4, max_frames=3`，视频足够长时会得到第 3、7、11 帧。采样和缩放规则与命令行一致。
+
+第一次迭代时才会校验参数并打开视频。遍历完成或读取出错时会释放视频。如果可能提前退出循环，请用 `contextlib.closing` 确保及时关闭。
+
+```python
+from contextlib import closing
+from vidtoframes import iter_frames
+
+with closing(iter_frames("clip.mp4", frame_interval=1)) as frames:
+    for index, image in frames:
+        if image.mean() > 20:
+            print(index)
+            break
+```
+
+### 导出图片
+
+```python
+from vidtoframes import extract_frames, process_video_directory
 
 count = extract_frames("clip.mp4", "stills", 5, image_format="png", max_frames=20)
 samples = extract_frames("clip.mp4", "samples", interval_seconds=0.5)

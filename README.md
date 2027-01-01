@@ -2,7 +2,7 @@
 
 [简体中文](README_CN.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
-Extract numbered JPEG or PNG images from one video or a directory of videos. VidToFrames (formerly VideoFramer) runs locally with Python and OpenCV.
+Extract numbered JPEG or PNG images from one video or a directory of videos. You can also [read sampled frames directly in Python](#python-api). VidToFrames (formerly VideoFramer) runs locally with OpenCV.
 
 ```sh
 vidtoframes clip.mp4 --start-frame 30 --interval 15 --max-frames 3
@@ -142,8 +142,36 @@ The reader advances sequentially and retrieves only selected frames. A bounded q
 
 ## Python API
 
+Install the current checkout with `python -m pip install .` in a Python 3.10+ environment. The new `vidtoframes` import and `iter_frames` are available in the development version after v0.1.1. Existing `video_to_frames` imports still work. Run the CLI with `python -m vidtoframes` or `vidtoframes`.
+
+### Process frames in memory
+
 ```python
-from video_to_frames import extract_frames, process_video_directory
+from vidtoframes import iter_frames
+
+for index, image in iter_frames("clip.mp4", interval_seconds=0.5, width=640):
+    print(index, image.shape, image.mean())
+```
+
+Each item contains the zero-based **source frame index** and a NumPy `uint8` image in OpenCV BGR order (height, width, channels). The generator reads on demand without encoding or saving images. For example, `start_frame=3, frame_interval=4, max_frames=3` selects indices 3, 7 and 11 if available. Sampling and resizing follow the CLI rules.
+
+Validation and opening happen on the first iteration. Exhaustion and read errors release the video. If you may stop early, use `contextlib.closing`.
+
+```python
+from contextlib import closing
+from vidtoframes import iter_frames
+
+with closing(iter_frames("clip.mp4", frame_interval=1)) as frames:
+    for index, image in frames:
+        if image.mean() > 20:
+            print(index)
+            break
+```
+
+### Export images
+
+```python
+from vidtoframes import extract_frames, process_video_directory
 
 count = extract_frames("clip.mp4", "stills", 5, image_format="png", max_frames=20)
 samples = extract_frames("clip.mp4", "samples", interval_seconds=0.5)

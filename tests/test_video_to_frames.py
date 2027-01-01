@@ -42,6 +42,69 @@ class ExtractionTests(unittest.TestCase):
         with redirect_stdout(self.stdout), redirect_stderr(self.stderr):
             return main([str(x) for x in args])
 
+    def test_iter_frames_streams_source_indices_without_files_or_encoding(self):
+        with patch.object(cv2, "imencode") as encode:
+            samples = list(vtf.iter_frames(self.video, 4, start_frame=3, max_frames=3))
+            encode.assert_not_called()
+        self.assertEqual([index for index, _ in samples], [3, 7, 11])
+        for index, image in samples:
+            self.assertEqual(image.shape, (48, 64, 3))
+            self.assertEqual(image.dtype, np.uint8)
+            self.assertAlmostEqual(image.mean(), index * 10, delta=2)
+        self.assertEqual(list(self.root.iterdir()), [self.source])
+
+    def test_iter_frames_matches_timed_padded_png_export(self):
+        options = dict(
+            interval_seconds=0.1,
+            start_frame=2,
+            max_frames=5,
+            width=32,
+            height=33,
+            resize_mode="pad",
+        )
+        frames = list(vtf.iter_frames(self.video, **options))
+        self.assertEqual([index for index, _ in frames], [2, 5, 7, 10, 12])
+        count = vtf.extract_frames(self.video, self.output, image_format="png", **options)
+        self.assertEqual(count, len(frames))
+        for number, (_, image) in enumerate(frames):
+            saved = cv2.imread(str(self.dest / f"frame_{number:04d}.png"))
+            np.testing.assert_array_equal(image, saved)
+
+    def test_iter_frames_is_lazy_and_can_be_closed_early(self):
+        with patch.object(cv2, "VideoCapture") as capture:
+            cap = capture.return_value
+            cap.retrieve.return_value = True, np.zeros((4, 4, 3), np.uint8)
+            frames = vtf.iter_frames(self.video)
+            capture.assert_not_called()
+            self.assertEqual(next(frames)[0], 0)
+            frames.close()
+            cap.grab.assert_called_once()
+            cap.release.assert_called_once()
+
+    def test_iter_frames_releases_on_failure_and_exhaustion(self):
+        for ok in (True, False):
+            with self.subTest(ok=ok), patch.object(cv2, "VideoCapture") as capture:
+                cap = capture.return_value
+                cap.grab.side_effect = [True]
+                cap.retrieve.return_value = ok, np.zeros((4, 4, 3), np.uint8)
+                frames = vtf.iter_frames(self.video, max_frames=1)
+                if ok:
+                    self.assertEqual(len(list(frames)), 1)
+                else:
+                    with self.assertRaisesRegex(OSError, "frame 0"):
+                        next(frames)
+                cap.release.assert_called_once()
+
+    def test_iter_frames_errors(self):
+        with self.assertRaises(ValueError):
+            next(vtf.iter_frames(self.video, 2, interval_seconds=1))
+        with self.assertRaises(ValueError):
+            next(vtf.iter_frames(self.video, resize_mode="pad"))
+        with self.assertRaises(FileNotFoundError):
+            next(vtf.iter_frames(self.root / "missing.mp4"))
+        with self.assertRaisesRegex(OSError, "index 23"):
+            next(vtf.iter_frames(self.video, start_frame=23))
+
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
         cap = cv2.VideoCapture(str(self.video))

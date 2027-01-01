@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Import the library as `vidtoframes` or run `python -m vidtoframes`. Existing `video_to_frames` imports and the standalone CLI remain supported.
+- Stream source indices and NumPy BGR images with `iter_frames`, using the same sampling and resizing as image export without encoding or writing files.
 
 ## 0.1.1 - 2027-01-01
 

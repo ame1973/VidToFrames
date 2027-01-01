@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["opencv-python>=4.10,<5"]
+dependencies = ["numpy>=1.21", "opencv-python>=4.10,<5"]
 
 [project.urls]
 Repository = "https://github.com/ame1973/VidToFrames"
