@@ -375,6 +375,15 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(self.cli(missing, "-o", self.output), 1)
         self.assertFalse(self.output.exists())
 
+    def test_help_explains_implicit_defaults(self):
+        with self.assertRaises(SystemExit) as result:
+            self.cli("--help")
+        self.assertEqual(result.exception.code, 0)
+        help_text = " ".join(self.stdout.getvalue().split())
+        self.assertIn("default: 10", help_text)
+        self.assertIn("terminals only", help_text)
+        self.assertNotIn("default: None", help_text)
+
     def test_invalid_options_exit_two_before_opening(self):
         for option, value in [
             ("-i", 0),

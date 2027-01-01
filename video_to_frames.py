@@ -362,54 +362,66 @@ def process_video_directory(
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter
-    )
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "input",
         nargs="?",
         type=Path,
         default=Path("video"),
-        help="video file or directory",
+        help="video file or directory (default: %(default)s)",
     )
-    parser.add_argument("-o", "--output", type=Path, default=Path("frames"), help="output root")
+    parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=Path("frames"),
+        help="output root (default: %(default)s)",
+    )
     sampling = parser.add_mutually_exclusive_group()
     sampling.add_argument(
         "-i",
         "--interval",
         type=int,
-        help="save every Nth frame (normally 10), 1 saves all",
+        help="save every Nth frame (default: 10), 1 saves all",
     )
     sampling.add_argument(
         "--interval-seconds", type=float, help="sample by elapsed seconds, e.g. 0.5"
     )
-    parser.add_argument("--start-frame", type=int, default=0, help="first source frame, zero-based")
-    parser.add_argument("--max-frames", type=int, help="image limit per video")
     parser.add_argument(
-        "-f", "--format", choices=("jpg", "png"), default="jpg", help="image format"
+        "--start-frame", type=int, default=0, help="first source frame (default: %(default)s)"
     )
-    parser.add_argument("--jpeg-quality", type=int, default=95, help="JPEG quality (0-100)")
+    parser.add_argument("--max-frames", type=int, help="image limit per video (default: unlimited)")
+    parser.add_argument(
+        "-f",
+        "--format",
+        choices=("jpg", "png"),
+        default="jpg",
+        help="image format (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--jpeg-quality", type=int, default=95, help="JPEG quality 0-100 (default: %(default)s)"
+    )
     parser.add_argument("--width", type=int, help="output width in pixels")
     parser.add_argument("--height", type=int, help="output height in pixels")
     parser.add_argument(
         "--resize-mode",
         choices=("fit", "pad", "stretch"),
         default="fit",
-        help="fit proportionally, pad with black or stretch to both dimensions",
+        help="fit proportionally (default), pad with black or stretch to both dimensions",
     )
     parser.add_argument(
         "-j",
         "--workers",
         type=int,
         default=4,
-        help="image writers, 1 for serial output",
+        help="image writers (default: %(default)s), 1 for serial output",
     )
     parser.add_argument("-r", "--recursive", action="store_true", help="include subdirectories")
     parser.add_argument(
         "--progress",
         action=argparse.BooleanOptionalAction,
         default=sys.stderr.isatty(),
-        help="show per-video progress and ETA on stderr",
+        help="show progress and ETA on stderr (default: terminals only)",
     )
     parser.add_argument(
         "--overwrite",
