@@ -5,21 +5,30 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "vidtoframes"
 dynamic = ["version"]
-description = "Extract evenly spaced JPEG or PNG frames from local videos with OpenCV."
+description = "Sample frames from local videos with Python or export JPEG and PNG images from the CLI."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = ["opencv-python>=4.10,<5"]
 
+[project.urls]
+Repository = "https://github.com/ame1973/VidToFrames"
+Issues = "https://github.com/ame1973/VidToFrames/issues"
+Changelog = "https://github.com/ame1973/VidToFrames/blob/master/CHANGELOG.md"
+
 [project.scripts]
-vidtoframes = "video_to_frames:main"
+vidtoframes = "vidtoframes.cli:main"
 
 [tool.setuptools]
+packages = ["vidtoframes"]
 py-modules = ["video_to_frames"]
 
+[tool.setuptools.package-data]
+vidtoframes = ["py.typed"]
+
 [tool.setuptools.dynamic]
-version = {attr = "video_to_frames.__version__"}
+version = {attr = "vidtoframes.__version__"}
 
 [tool.ruff]
 line-length = 100

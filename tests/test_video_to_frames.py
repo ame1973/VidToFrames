@@ -13,7 +13,10 @@ from unittest.mock import Mock, patch
 import cv2
 import numpy as np
 
-import video_to_frames as vtf
+import video_to_frames as legacy
+import vidtoframes as vtf
+from vidtoframes import core
+from vidtoframes.cli import main
 
 
 class ExtractionTests(unittest.TestCase):
@@ -37,7 +40,7 @@ class ExtractionTests(unittest.TestCase):
     def cli(self, *args):
         self.stdout, self.stderr = io.StringIO(), io.StringIO()
         with redirect_stdout(self.stdout), redirect_stderr(self.stderr):
-            return vtf.main([str(x) for x in args])
+            return main([str(x) for x in args])
 
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
@@ -102,17 +105,17 @@ class ExtractionTests(unittest.TestCase):
     def test_variable_timestamps_skip_missed_deadlines(self):
         cap = Mock()
         cap.get.side_effect = [700, 740, 810, 890, 1150, 1160, 1200]
-        sampler = vtf._TimeSampler(0.1)
+        sampler = core._TimeSampler(0.1)
         self.assertEqual([i for i in range(7) if sampler.due(cap)], [0, 2, 4, 6])
 
     def test_fps_fallback_and_missing_clock(self):
         cap = Mock()
         cap.get.side_effect = lambda key: 25 if key == cv2.CAP_PROP_FPS else 0
-        sampler = vtf._TimeSampler(0.1)
+        sampler = core._TimeSampler(0.1)
         self.assertEqual([i for i in range(10) if sampler.due(cap)], [0, 3, 5, 8])
         cap.get.side_effect = [float("nan"), 0]
         with self.assertRaisesRegex(OSError, "FPS"):
-            vtf._TimeSampler(1).due(cap)
+            core._TimeSampler(1).due(cap)
 
     def test_time_sampling_never_duplicates_a_frame(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output, interval_seconds=0.001), 23)
@@ -201,7 +204,7 @@ class ExtractionTests(unittest.TestCase):
     def test_batch_continues_on_write_error(self):
         bad = self.source / "bad.avi"
         shutil.copyfile(self.video, bad)
-        write = vtf._write_image
+        write = core._write_image
 
         def fail_once(path, frame, params, resize):
             if not failures:
@@ -210,18 +213,33 @@ class ExtractionTests(unittest.TestCase):
             write(path, frame, params, resize)
 
         failures = []
-        with patch.object(vtf, "_write_image", side_effect=fail_once):
+        with patch.object(core, "_write_image", side_effect=fail_once):
             self.assertEqual(self.cli(self.source, "-o", self.output, "-j", 1), 1)
         self.assertFalse((self.output / "bad").exists())
         self.assertIn("disk full", self.stderr.getvalue())
         self.assertIn("1 failed, 3 frames", self.stdout.getvalue())
         self.assertTrue(self.dest.exists())
 
+    def test_legacy_imports_share_the_public_implementation(self):
+        self.assertIs(legacy.extract_frames, vtf.extract_frames)
+        self.assertIs(legacy.process_video_directory, vtf.process_video_directory)
+        self.assertIs(legacy.main, main)
+        self.assertEqual(legacy.__version__, vtf.__version__)
+
+    def test_package_entry_point(self):
+        result = subprocess.run(
+            [sys.executable, "-m", "vidtoframes", "--version"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout.strip(), f"VidToFrames {vtf.__version__}")
+
     def test_script_without_arguments(self):
         (self.source / "nested").mkdir()
         shutil.copyfile(self.video, self.source / "nested" / self.video.name)
         result = subprocess.run(
-            [sys.executable, vtf.__file__], cwd=self.root, capture_output=True, text=True
+            [sys.executable, legacy.__file__], cwd=self.root, capture_output=True, text=True
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(list(self.dest.glob("*.jpg"))), 3)
@@ -304,7 +322,7 @@ class ExtractionTests(unittest.TestCase):
                 redirect_stdout(io.StringIO()),
             ):
                 self.assertEqual(
-                    vtf.main([str(self.video), "-o", str(self.output), "--overwrite", *flags]), 0
+                    main([str(self.video), "-o", str(self.output), "--overwrite", *flags]), 0
                 )
             self.assertEqual("100%" in stream.getvalue(), active)
             if active:
@@ -337,8 +355,11 @@ class ExtractionTests(unittest.TestCase):
 
     def test_progress_eta_and_throttling(self):
         stream = io.StringIO()
-        with redirect_stderr(stream), patch.object(vtf, "perf_counter", side_effect=[0, 0.2, 2, 4]):
-            bar = vtf._Progress(100)
+        with (
+            redirect_stderr(stream),
+            patch.object(core, "perf_counter", side_effect=[0, 0.2, 2, 4]),
+        ):
+            bar = core._Progress(100)
             bar.update(5)
             bar.update(50)
             bar.finish(True)
@@ -349,13 +370,13 @@ class ExtractionTests(unittest.TestCase):
     def test_progress_handles_missing_or_inaccurate_metadata(self):
         cap = Mock()
         cap.get.return_value = float("nan")
-        self.assertIsNone(vtf._estimated_frames(cap, 0, 10, None, None))
+        self.assertIsNone(core._estimated_frames(cap, 0, 10, None, None))
         cap.get.return_value = 100
-        self.assertEqual(vtf._estimated_frames(cap, 5, 10, None, 3), 26)
+        self.assertEqual(core._estimated_frames(cap, 5, 10, None, 3), 26)
         for total in [None, 2]:
             stream = io.StringIO()
-            with redirect_stderr(stream), patch.object(vtf, "perf_counter", side_effect=[0, 1]):
-                bar = vtf._Progress(total)
+            with redirect_stderr(stream), patch.object(core, "perf_counter", side_effect=[0, 1]):
+                bar = core._Progress(total)
                 bar.update(10)
                 bar.finish(False)
             self.assertIn("10 frames 10.0 fps", stream.getvalue())
@@ -363,7 +384,7 @@ class ExtractionTests(unittest.TestCase):
             self.assertNotIn("100%", stream.getvalue())
 
     def test_progress_does_not_finish_before_writes_succeed(self):
-        with patch.object(vtf, "_write_image", side_effect=OSError("write failed")):
+        with patch.object(core, "_write_image", side_effect=OSError("write failed")):
             self.assertEqual(self.cli(self.video, "-o", self.output, "--progress"), 1)
         self.assertIn("write failed", self.stderr.getvalue())
         self.assertNotIn("100%", self.stderr.getvalue())

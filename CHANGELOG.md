@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Import the library as `vidtoframes` or run `python -m vidtoframes`. Existing `video_to_frames` imports and the standalone CLI remain supported.
+
 ## 0.1.1 - 2027-01-01
 
 ### Single-file downloads / 单文件下载

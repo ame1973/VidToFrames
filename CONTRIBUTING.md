@@ -19,8 +19,8 @@ In an activated virtual environment at the repository root, install an editable 
 ```sh
 python -m pip install -e . ruff
 python -m unittest discover -s tests -v
-ruff check video_to_frames.py tests benchmarks scripts
-ruff format --check video_to_frames.py tests benchmarks scripts
+ruff check vidtoframes video_to_frames.py tests benchmarks scripts
+ruff format --check vidtoframes video_to_frames.py tests benchmarks scripts
 ```
 
 The tests generate tiny MJPEG videos in temporary directories. They exercise real OpenCV reads and writes, compare serial and parallel output, and simulate failures. No sample footage is needed. The [CI workflow](.github/workflows/tests.yml) also checks installation and the console command on Windows, Linux and macOS.
@@ -45,7 +45,7 @@ Each implementation gets a warm-up and a fresh directory for every run. The scri
 
 ## Publish a release
 
-1. Set `__version__` in `video_to_frames.py`. Setuptools and the bundled CLI read the same value. Move the release notes under a new `## X.Y.Z - YYYY-MM-DD` heading below Unreleased in `CHANGELOG.md`. Use the UTC release date and keep the notes readable on GitHub.
+1. Set `__version__` in `vidtoframes/__init__.py`. Setuptools and the bundled CLI read the same value. Move the release notes under a new `## X.Y.Z - YYYY-MM-DD` heading below Unreleased in `CHANGELOG.md`. Use the UTC release date and keep the notes readable on GitHub.
 2. Push the changes to `master` and wait for Tests. Run the [Release workflow](.github/workflows/release.yml) manually on that commit to preview the release notes and inspect the build artifacts without publishing.
 3. Once the preview passes, create an annotated tag with `git tag -a vX.Y.Z -m "VidToFrames vX.Y.Z"` on the tested commit and push it with `git push origin vX.Y.Z`. The workflow rebuilds all four executables, verifies the tag against the CLI and changelog, and publishes the raw binaries and `SHA256SUMS.txt` on GitHub.
 

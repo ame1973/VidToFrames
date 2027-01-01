@@ -9,7 +9,7 @@ from time import perf_counter
 
 import cv2
 
-from video_to_frames import extract_frames
+from vidtoframes import extract_frames
 
 
 def sequential(video, destination, interval):

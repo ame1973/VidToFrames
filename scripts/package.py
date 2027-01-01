@@ -13,7 +13,7 @@ import cv2
 import imageio_ffmpeg
 import numpy as np
 
-from video_to_frames import __version__
+from vidtoframes import __version__
 
 
 def smoke_test(binary):

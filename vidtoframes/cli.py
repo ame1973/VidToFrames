@@ -1,0 +1,113 @@
+"""Extract numbered images from local videos using OpenCV."""
+
+import argparse
+import sys
+from pathlib import Path
+
+from . import __version__
+from .core import _Resize, _validate_options, process_video_directory
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=f"VidToFrames {__version__}")
+    parser.add_argument(
+        "input",
+        nargs="?",
+        type=Path,
+        default=Path("video"),
+        help="video file or directory (default: %(default)s)",
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=Path("frames"),
+        help="output root (default: %(default)s)",
+    )
+    sampling = parser.add_mutually_exclusive_group()
+    sampling.add_argument(
+        "-i",
+        "--interval",
+        type=int,
+        help="save every Nth frame (default: 10), 1 saves all",
+    )
+    sampling.add_argument(
+        "--interval-seconds", type=float, help="sample by elapsed seconds, e.g. 0.5"
+    )
+    parser.add_argument(
+        "--start-frame", type=int, default=0, help="first source frame (default: %(default)s)"
+    )
+    parser.add_argument("--max-frames", type=int, help="image limit per video (default: unlimited)")
+    parser.add_argument(
+        "-f",
+        "--format",
+        choices=("jpg", "png"),
+        default="jpg",
+        help="image format (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--jpeg-quality", type=int, default=95, help="JPEG quality 0-100 (default: %(default)s)"
+    )
+    parser.add_argument("--width", type=int, help="output width in pixels")
+    parser.add_argument("--height", type=int, help="output height in pixels")
+    parser.add_argument(
+        "--resize-mode",
+        choices=("fit", "pad", "stretch"),
+        default="fit",
+        help="fit proportionally (default), pad with black or stretch to both dimensions",
+    )
+    parser.add_argument(
+        "-j",
+        "--workers",
+        type=int,
+        default=4,
+        help="image writers (default: %(default)s), 1 for serial output",
+    )
+    parser.add_argument("-r", "--recursive", action="store_true", help="include subdirectories")
+    parser.add_argument(
+        "--progress",
+        action=argparse.BooleanOptionalAction,
+        default=sys.stderr.isatty(),
+        help="show progress and ETA on stderr (default: terminals only)",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="replace matching images in existing directories",
+    )
+    args = parser.parse_args(argv)
+    try:
+        _validate_options(
+            args.interval,
+            args.start_frame,
+            args.max_frames,
+            args.format,
+            args.jpeg_quality,
+            args.workers,
+            args.interval_seconds,
+        )
+        _Resize(args.width, args.height, args.resize_mode)
+        failed = process_video_directory(
+            args.input,
+            args.output,
+            args.interval,
+            recursive=args.recursive,
+            interval_seconds=args.interval_seconds,
+            start_frame=args.start_frame,
+            max_frames=args.max_frames,
+            image_format=args.format,
+            jpeg_quality=args.jpeg_quality,
+            width=args.width,
+            height=args.height,
+            resize_mode=args.resize_mode,
+            workers=args.workers,
+            overwrite=args.overwrite,
+            progress=args.progress,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    except OSError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    return int(failed > 0)
