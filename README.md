@@ -247,7 +247,7 @@ Progress is off by default in Python. Pass `progress=True` to either function to
 
 ### Collect batch results
 
-`iter_video_results` takes the same arguments as `process_video_directory` without printing batch messages. Each iteration exports one video and returns a frozen `VideoResult` with the input path, destination, saved count and an optional error message. Continue after a file error or stop iterating to skip the remaining videos.
+`iter_video_results` takes the same arguments as `process_video_directory` without printing batch messages. The first iteration snapshots the target list for the entire batch. Each iteration exports one video and returns a frozen `VideoResult` with the input path, destination, saved count and an optional error message. Continue after a file error or stop iterating to skip the remaining videos.
 
 ```python
 from vidtoframes import iter_video_results

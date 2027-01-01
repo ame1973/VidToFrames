@@ -413,51 +413,83 @@ def extract_frames(
     image proportionally unless resize_mode is pad or stretch. Raise ValueError for
     invalid options and OSError or cv2.error for input/output failures.
     """
-    options = Sampling(
+    export = _prepare_export(
         frame_interval,
-        interval_seconds,
-        start_frame,
-        max_frames,
-        start_seconds,
-        end_seconds,
-        frame_indices,
-        timestamps,
-        min_change,
-        scene_threshold,
+        interval_seconds=interval_seconds,
+        start_frame=start_frame,
+        max_frames=max_frames,
+        start_seconds=start_seconds,
+        end_seconds=end_seconds,
+        frame_indices=frame_indices,
+        timestamps=timestamps,
+        min_change=min_change,
+        scene_threshold=scene_threshold,
+        image_format=image_format,
+        filename_template=filename_template,
+        jpeg_quality=jpeg_quality,
+        width=width,
+        height=height,
+        resize_mode=resize_mode,
+        workers=workers,
+        overwrite=overwrite,
+        progress=progress,
     )
+    return export(video_path, output_dir)
+
+
+def _prepare_export(
+    frame_interval,
+    *,
+    image_format="jpg",
+    filename_template=None,
+    jpeg_quality=95,
+    width=None,
+    height=None,
+    resize_mode="fit",
+    workers=4,
+    overwrite=False,
+    progress=False,
+    **selection,
+):
+    """Freeze configuration once per batch. Each capture has its own clock and cursor."""
+    options = Sampling(frame_interval, **selection)
     _validate_options(image_format, jpeg_quality, workers)
     need_time = filename_template is not None and _validate_template(filename_template)
     resize = _Resize(width, height, resize_mode)
-    video = _video_path(video_path)
-    if video.stem in {".", ".."}:
-        raise OSError(f"Invalid video name: {video.name}")
-    destination = Path(output_dir) / video.stem
-    if destination.is_symlink():
-        raise OSError(f"Output directory is a symbolic link: {destination}")
-    if destination.exists() and not overwrite:
-        raise FileExistsError(f"{destination} already exists. Use -o or --overwrite.")
 
-    with _open_frames(video, options, progress, need_time=need_time) as frames:
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        # Stage on the same filesystem. Failed encodes leave old outputs intact.
-        with TemporaryDirectory(dir=destination.parent) as tmp:
-            staging = Path(tmp)
-            count = _save_frames(
-                frames,
-                staging,
-                image_format,
-                jpeg_quality,
-                workers,
-                resize,
-                filename_template,
-                video.stem,
-            )
+    def export(video_path, output_dir):
+        video = _video_path(video_path)
+        if video.stem in {".", ".."}:
+            raise OSError(f"Invalid video name: {video.name}")
+        destination = Path(output_dir) / video.stem
+        if destination.is_symlink():
+            raise OSError(f"Output directory is a symbolic link: {destination}")
+        if destination.exists() and not overwrite:
+            raise FileExistsError(f"{destination} already exists. Use -o or --overwrite.")
 
-            if overwrite and destination.exists():
-                _replace_images(staging, destination)
-            else:
-                staging.rename(destination)
-        return count
+        with _open_frames(video, options, progress, need_time=need_time) as frames:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            # Stage on the same filesystem. Failed encodes leave old outputs intact.
+            with TemporaryDirectory(dir=destination.parent) as tmp:
+                staging = Path(tmp)
+                count = _save_frames(
+                    frames,
+                    staging,
+                    image_format,
+                    jpeg_quality,
+                    workers,
+                    resize,
+                    filename_template,
+                    video.stem,
+                )
+
+                if overwrite and destination.exists():
+                    _replace_images(staging, destination)
+                else:
+                    staging.rename(destination)
+            return count
+
+    return export
 
 
 @dataclass(frozen=True)
@@ -492,7 +524,7 @@ def _batch_inputs(video_dir, output_dir, recursive):
     return videos, targets, counts
 
 
-def _batch_results(inputs, frame_interval, options, *, announce):
+def _batch_results(inputs, export, *, announce):
     videos, targets, counts = inputs
     for number, (video, target) in enumerate(zip(videos, targets), 1):
         if announce:
@@ -500,7 +532,7 @@ def _batch_results(inputs, frame_interval, options, *, announce):
         try:
             if counts[str(target).casefold()] > 1:
                 raise FileExistsError(f"Multiple videos map to {target}. Rename one.")
-            saved = extract_frames(video, target.parent, frame_interval, **options)
+            saved = export(video, target.parent)
         except (OSError, cv2.error) as exc:
             yield VideoResult(video, target, 0, str(exc))
         else:
@@ -521,7 +553,7 @@ def iter_video_results(
     validation happen on iteration. Stop iterating to skip remaining videos.
     """
     inputs = _batch_inputs(video_dir, output_dir, recursive)
-    yield from _batch_results(inputs, frame_interval, options, announce=False)
+    yield from _batch_results(inputs, _prepare_export(frame_interval, **options), announce=False)
 
 
 def process_video_directory(
@@ -533,10 +565,11 @@ def process_video_directory(
     **options,
 ) -> int:
     """Process a directory or one video. Return the number of failed inputs."""
+    export = _prepare_export(frame_interval, **options)
     inputs = _batch_inputs(video_dir, output_dir, recursive)
     failures = total = 0
     started = perf_counter()
-    for result in _batch_results(inputs, frame_interval, options, announce=True):
+    for result in _batch_results(inputs, export, announce=True):
         if result.error is not None:
             failures += 1
             print(f"Error: {result.video}: {result.error}", file=sys.stderr)

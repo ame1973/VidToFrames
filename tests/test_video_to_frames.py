@@ -254,6 +254,25 @@ class ExtractionTests(unittest.TestCase):
             {"9_900", "10_1000", "11_1200", "12_1400", "13_1600"},
         )
 
+    def test_batch_freezes_selection_and_validates_once(self):
+        shutil.copyfile(self.video, self.source / "second.avi")
+        indices = [0, 5]
+        with patch.object(core, "Sampling", wraps=core.Sampling) as sampling:
+            batch = vtf.iter_video_results(self.source, self.output, frame_indices=indices)
+            sampling.assert_not_called()
+            self.assertEqual(next(batch).saved, 2)
+            indices.clear()
+            self.assertEqual(next(batch).saved, 2)
+            sampling.assert_called_once()
+        with patch.object(core, "_validate_template", wraps=core._validate_template) as validate:
+            self.assertEqual(
+                self.cli(
+                    self.source, "-o", self.output, "--overwrite", "--filename-template", "{frame}"
+                ),
+                0,
+            )
+            validate.assert_called_once()
+
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
         cap = cv2.VideoCapture(str(self.video))

@@ -247,7 +247,7 @@ Python 调用默认关闭进度条。两个函数都可以用 `progress=True` �
 
 ### 批量收集结果
 
-`iter_video_results` 接受与 `process_video_directory` 相同的参数，不打印批处理消息。每次迭代处理一个视频并返回只读的 `VideoResult`，包含输入路径、目标目录、保存数量和错误信息。单个文件失败后可继续处理，提前退出即可跳过剩余视频。
+`iter_video_results` 接受与 `process_video_directory` 相同的参数，不打印批处理消息。第一次迭代时会固定整批视频的目标列表。每次迭代处理一个视频并返回只读的 `VideoResult`，包含输入路径、目标目录、保存数量和错误信息。单个文件失败后可继续处理，提前退出即可跳过剩余视频。
 
 ```python
 from vidtoframes import iter_video_results
