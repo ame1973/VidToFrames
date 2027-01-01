@@ -142,7 +142,15 @@ The reader advances sequentially and retrieves only selected frames. A bounded q
 
 ## Python API
 
-Install the current checkout with `python -m pip install .` in a Python 3.10+ environment. The new `vidtoframes` import and `iter_frames` are available in the development version after v0.1.1. Existing `video_to_frames` imports still work. Run the CLI with `python -m vidtoframes` or `vidtoframes`.
+The new `vidtoframes` import and `iter_frames` are available in the development version after v0.1.1. Install the development branch in a fresh Python 3.10+ environment or use `python -m pip install .` in a checkout.
+
+```sh
+python -m pip install "https://github.com/ame1973/VidToFrames/archive/refs/heads/master.zip"
+```
+
+To pin a dependency in another project's `pyproject.toml`, add `"vidtoframes @ https://github.com/ame1973/VidToFrames/archive/COMMIT_SHA.zip"` to `[project].dependencies`, replacing `COMMIT_SHA` with the tested commit hash. The wheel uses NumPy and `opencv-python`. Avoid mixing different OpenCV packages in one environment.
+
+Existing `video_to_frames` imports still work. Run the CLI with `python -m vidtoframes` or `vidtoframes`.
 
 ### Process frames in memory
 

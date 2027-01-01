@@ -47,7 +47,19 @@ Each implementation gets a warm-up and a fresh directory for every run. The scri
 
 1. Set `__version__` in `vidtoframes/__init__.py`. Setuptools and the bundled CLI read the same value. Move the release notes under a new `## X.Y.Z - YYYY-MM-DD` heading below Unreleased in `CHANGELOG.md`. Use the UTC release date and keep the notes readable on GitHub.
 2. Push the changes to `master` and wait for Tests. Run the [Release workflow](.github/workflows/release.yml) manually on that commit to preview the release notes and inspect the build artifacts without publishing.
-3. Once the preview passes, create an annotated tag with `git tag -a vX.Y.Z -m "VidToFrames vX.Y.Z"` on the tested commit and push it with `git push origin vX.Y.Z`. The workflow rebuilds all four executables, verifies the tag against the CLI and changelog, and publishes the raw binaries and `SHA256SUMS.txt` on GitHub.
+3. Once the preview passes, create an annotated tag with `git tag -a vX.Y.Z -m "VidToFrames vX.Y.Z"` on the tested commit and push it with `git push origin vX.Y.Z`. The workflow checks the tag against the installed wheel, CLI and changelog. GitHub Releases receives the wheel, source distribution, four executables and `SHA256SUMS.txt`. Publishing to PyPI is separate.
+
+### Build the Python package
+
+Run these commands in a clean checkout with an activated virtual environment.
+
+```sh
+python -m pip install build twine
+python -m build
+python -m twine check --strict dist/*
+```
+
+The build creates a source archive and builds the wheel from it. In a fresh environment, run `python -m pip install <wheel-path>` with the actual path under `dist/`, then `python -m pip check` and `python -I -m unittest discover -s tests -v`. Isolated mode keeps the checkout off the import path. Manual release previews for development versions use the Unreleased section.
 
 ### Build a single executable
 

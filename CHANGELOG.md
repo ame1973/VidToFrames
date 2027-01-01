@@ -4,6 +4,7 @@
 
 - Import the library as `vidtoframes` or run `python -m vidtoframes`. Existing `video_to_frames` imports and the standalone CLI remain supported.
 - Stream source indices and NumPy BGR images with `iter_frames`, using the same sampling and resizing as image export without encoding or writing files.
+- Build and test a wheel from the source distribution. Include both Python packages alongside the four executables in future GitHub releases.
 
 ## 0.1.1 - 2027-01-01
 
