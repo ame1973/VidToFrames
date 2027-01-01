@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 1.1.1
+
+- Warn after a substantial short read while keeping successfully exported images. Unreachable explicit targets still fail.
+- Reject oversized resize dimensions before passing them to OpenCV.
+- Require the real variable-rate MP4 regression in the Linux Python 3.10 test job.
+
+- 解码明显提前结束时提示实际读取量，保留成功导出的图片。明确指定的目标不可达时仍会报错。
+- 缩放前校验输入和推算尺寸，避免超出 OpenCV 的整数范围。
+- Linux Python 3.10 测试任务强制运行真实变帧率 MP4 回归。
+
 ## 1.1.0
 
 - Reuse validated batch settings and collect completed writes without waiting for earlier images. Limit queued raw inputs by frame size.
