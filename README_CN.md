@@ -130,7 +130,7 @@ Python 中使用下划线参数名，例如 `iter_frames("clip.mp4", timestamps=
 
 ### 查看视频信息
 
-运行 `vidtoframes clip.mp4 --info` 输出单个 JSON 对象，或在 Python 中用 `from vidtoframes import video_info` 导入后调用 `video_info("clip.mp4")` 获取只读的 `VideoInfo`。字段为 `width`、`height`、`fps`、`frame_count`、`duration_seconds`。不可用的值在 JSON 中为 `null`，在 Python 中为 `None`。只读元数据，不逐帧扫描或导出图片。时长由总帧数除以帧率估算，可变帧率视频可能有偏差。
+运行 `vidtoframes clip.mp4 --info` 输出单个 JSON 对象，或在 Python 中用 `from vidtoframes import video_info` 导入后调用 `video_info("clip.mp4")` 获取只读的 `VideoInfo`。字段为 `width`、`height`、`fps`、`frame_count`、`duration_seconds`。不可用的值在 JSON 中为 `null`，在 Python 中为 `None`。只读元数据，不逐帧扫描或导出图片。时长由总帧数除以帧率估算，可变帧率视频可能有偏差。信息模式忽略导出设置。读取失败时退出码为 1，错误写入标准错误流，标准输出保持为空。
 
 ### 过滤重复画面或查找突变
 

@@ -6,6 +6,8 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
+import cv2
+
 from . import __version__
 from ._sampling import Sampling
 from .core import (
@@ -141,7 +143,7 @@ def main(argv=None) -> int:
         )
     except ValueError as exc:
         parser.error(str(exc))
-    except OSError as exc:
+    except (OSError, cv2.error) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     return int(failed > 0)

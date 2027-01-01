@@ -172,6 +172,19 @@ class ExtractionTests(unittest.TestCase):
             self.assertEqual(vtf.extract_frames(self.video, self.output, overwrite=True), 3)
         self.assertNotEqual(old.read_bytes(), b"old")
 
+    def test_info_reports_backend_failures_without_json(self):
+        with patch.object(cv2, "VideoCapture") as capture:
+            cap = capture.return_value
+            cap.get.side_effect = cv2.error("metadata unavailable")
+            self.assertEqual(self.cli(self.video, "--info"), 1)
+            cap.release.assert_called_once()
+            self.assertIn("metadata unavailable", self.stderr.getvalue())
+            self.assertEqual(self.stdout.getvalue(), "")
+            capture.side_effect = cv2.error("cannot open")
+            self.assertEqual(self.cli(self.video, "--info"), 1)
+            self.assertIn("cannot open", self.stderr.getvalue())
+            self.assertEqual(self.stdout.getvalue(), "")
+
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
         cap = cv2.VideoCapture(str(self.video))
