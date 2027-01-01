@@ -203,6 +203,57 @@ class ExtractionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             next(vtf.iter_frames("missing", timestamps=range(0, 10**308, 10**307)))
 
+    def test_real_variable_frame_rate_timestamps(self):
+        try:
+            import imageio_ffmpeg
+        except ImportError:
+            ffmpeg = shutil.which("ffmpeg")
+            if not ffmpeg:
+                self.skipTest("requires ffmpeg or the CLI build dependencies")
+        else:
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+
+        # Keep frames 0..9, 10, 12, 14, 16, 18 on the original 10 Hz clock.
+        clip = self.root / "vfr.mp4"
+        subprocess.run(
+            [
+                ffmpeg,
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=96x64:rate=10:duration=2",
+                "-vf",
+                "select='lt(n,10)+not(mod(n,2))'",
+                "-fps_mode",
+                "vfr",
+                "-c:v",
+                "libx264",
+                "-g",
+                "5",
+                str(clip),
+            ],
+            check=True,
+            timeout=30,
+        )
+        times = [0, 0.05, 0.9, 1, 1.01, 1.15, 1.2, 1.39, 1.8]
+        frames = list(vtf.iter_frames(clip, timestamps=times))
+        self.assertEqual([i for i, _ in frames], [0, 1, 9, 10, 11, 12, 14])
+        count = vtf.extract_frames(
+            clip,
+            self.output,
+            start_seconds=0.9,
+            end_seconds=1.8,
+            interval_seconds=0.1,
+            filename_template="{frame}_{time_ms}",
+        )
+        self.assertEqual(count, 5)
+        self.assertEqual(
+            {p.stem for p in (self.output / "vfr").iterdir()},
+            {"9_900", "10_1000", "11_1200", "12_1400", "13_1600"},
+        )
+
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
         cap = cv2.VideoCapture(str(self.video))

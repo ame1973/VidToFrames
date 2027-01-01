@@ -23,7 +23,7 @@ ruff check vidtoframes video_to_frames.py tests benchmarks scripts
 ruff format --check vidtoframes video_to_frames.py tests benchmarks scripts
 ```
 
-The tests generate tiny MJPEG videos in temporary directories. They exercise real OpenCV reads and writes, compare serial and parallel output, and simulate failures. No sample footage is needed. The [CI workflow](.github/workflows/tests.yml) also checks installation and the console command on Windows, Linux and macOS.
+The tests generate tiny MJPEG videos in temporary directories. They exercise real OpenCV reads and writes, compare serial and parallel output, and simulate failures. No sample footage is needed. With FFmpeg (libx264 and `-fps_mode`) on PATH or the CLI build dependencies installed, the suite also generates a variable-frame-rate MP4. It checks the switch from 10 to 5 fps, timestamp gaps and the exclusive end boundary. This test skips when neither tool is available. All four release builds install `imageio-ffmpeg`. The [CI workflow](.github/workflows/tests.yml) also checks installation and the console command on Windows, Linux and macOS.
 
 ## Measure extraction speed
 
