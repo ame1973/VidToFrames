@@ -77,6 +77,53 @@ class ExtractionTests(unittest.TestCase):
             self.assertEqual(frame.shape, (48, 64, 3))
             self.assertAlmostEqual(frame.mean(), index * 10, delta=2)
 
+    def test_fractional_seconds_anchor_at_start_without_drift(self):
+        # At 25 fps the first frame at or after each 100 ms is 3, 5, 8... frames later.
+        self.assertEqual(
+            self.cli(
+                self.video,
+                "-o",
+                self.output,
+                "--interval-seconds",
+                0.1,
+                "--start-frame",
+                2,
+                "--max-frames",
+                5,
+            ),
+            0,
+        )
+        files = sorted(self.dest.glob("*.jpg"))
+        self.assertEqual(len(files), 5)
+        for path, index in zip(files, [2, 5, 7, 10, 12]):
+            image = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), cv2.IMREAD_COLOR)
+            self.assertAlmostEqual(image.mean(), index * 10, delta=2)
+
+    def test_variable_timestamps_skip_missed_deadlines(self):
+        cap = Mock()
+        cap.get.side_effect = [700, 740, 810, 890, 1150, 1160, 1200]
+        sampler = vtf._TimeSampler(0.1)
+        self.assertEqual([i for i in range(7) if sampler.due(cap)], [0, 2, 4, 6])
+
+    def test_fps_fallback_and_missing_clock(self):
+        cap = Mock()
+        cap.get.side_effect = lambda key: 25 if key == cv2.CAP_PROP_FPS else 0
+        sampler = vtf._TimeSampler(0.1)
+        self.assertEqual([i for i in range(10) if sampler.due(cap)], [0, 3, 5, 8])
+        cap.get.side_effect = [float("nan"), 0]
+        with self.assertRaisesRegex(OSError, "FPS"):
+            vtf._TimeSampler(1).due(cap)
+
+    def test_time_sampling_never_duplicates_a_frame(self):
+        self.assertEqual(vtf.extract_frames(self.video, self.output, interval_seconds=0.001), 23)
+
+    def test_time_options_are_mutually_exclusive(self):
+        with self.assertRaises(SystemExit) as error:
+            self.cli(self.video, "-i", 10, "--interval-seconds", 1)
+        self.assertEqual(error.exception.code, 2)
+        with self.assertRaises(ValueError):
+            vtf.extract_frames(self.video, self.output, 10, interval_seconds=1)
+
     def test_parallel_and_serial_match(self):
         serial = self.root / "serial"
         self.assertEqual(vtf.extract_frames(self.video, serial, 1, workers=1), 23)
@@ -208,6 +255,9 @@ class ExtractionTests(unittest.TestCase):
     def test_invalid_options_exit_two_before_opening(self):
         for option, value in [
             ("-i", 0),
+            ("--interval-seconds", 0),
+            ("--interval-seconds", "nan"),
+            ("--interval-seconds", "inf"),
             ("-j", -1),
             ("--start-frame", -1),
             ("--max-frames", 0),

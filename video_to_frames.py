@@ -1,6 +1,7 @@
 """Extract numbered images from local videos using OpenCV."""
 
 import argparse
+import math
 import sys
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
@@ -23,16 +24,53 @@ def _write_image(path, frame, params):
         stream.write(encoded)
 
 
-def _sample_frames(cap, start_frame, interval):
+class _TimeSampler:
+    """Select the first available frame at each deadline relative to the start."""
+
+    def __init__(self, seconds):
+        self.period_ms = max(seconds * 1000.0, 1e-6)
+        self.origin = None
+        self.last = None
+        self.fallback_step = None
+        self.next_ms = 0.0
+
+    def due(self, cap):
+        if self.fallback_step is None:
+            timestamp = cap.get(cv2.CAP_PROP_POS_MSEC)
+            if (
+                not math.isfinite(timestamp)
+                or timestamp < 0
+                or (self.last is not None and timestamp <= self.last)
+            ):
+                fps = cap.get(cv2.CAP_PROP_FPS)
+                if not math.isfinite(fps) or fps <= 0:
+                    raise OSError("Time sampling needs advancing timestamps or a valid FPS")
+                self.fallback_step = 1000 / fps
+        if self.fallback_step is not None:
+            timestamp = 0.0 if self.last is None else self.last + self.fallback_step
+        if self.origin is None:
+            self.origin = timestamp
+        self.last = timestamp
+
+        # Allow for floating-point noise and skip deadlines lost in timestamp gaps.
+        elapsed = timestamp - self.origin + 1e-6
+        if elapsed < self.next_ms:
+            return False
+        self.next_ms = (math.floor(elapsed / self.period_ms) + 1) * self.period_ms
+        return True
+
+
+def _sample_frames(cap, start_frame, interval, interval_seconds):
+    timer = _TimeSampler(interval_seconds) if interval_seconds is not None else None
     index = 0
-    next_index = start_frame
     while cap.grab():
-        if index == next_index:
+        if index >= start_frame and (
+            timer.due(cap) if timer else (index - start_frame) % interval == 0
+        ):
             ok, frame = cap.retrieve()
             if not ok or frame is None:
                 raise OSError(f"Could not decode frame {index}")
             yield frame
-            next_index += interval
         index += 1
 
 
@@ -56,9 +94,20 @@ def _save_frames(frames, staging, image_format, jpeg_quality, workers):
     return count
 
 
-def _validate_options(frame_interval, start_frame, max_frames, image_format, jpeg_quality, workers):
+def _validate_options(
+    frame_interval, start_frame, max_frames, image_format, jpeg_quality, workers, interval_seconds
+):
+    if interval_seconds is not None:
+        if frame_interval is not None:
+            raise ValueError("interval and interval-seconds are mutually exclusive")
+        if (
+            not isinstance(interval_seconds, (float, int))
+            or not math.isfinite(interval_seconds)
+            or interval_seconds <= 0
+        ):
+            raise ValueError("interval-seconds must be a finite positive number")
     for name, value in (
-        ("interval", frame_interval),
+        ("interval", 10 if frame_interval is None else frame_interval),
         ("workers", workers),
         ("max-frames", max_frames if max_frames is not None else 1),
     ):
@@ -75,8 +124,9 @@ def _validate_options(frame_interval, start_frame, max_frames, image_format, jpe
 def extract_frames(
     video_path: str | Path,
     output_dir: str | Path,
-    frame_interval: int = 10,
+    frame_interval: int | None = None,
     *,
+    interval_seconds: float | None = None,
     start_frame: int = 0,
     max_frames: int | None = None,
     image_format: str = "jpg",
@@ -86,10 +136,19 @@ def extract_frames(
 ) -> int:
     """Save sampled frames under output_dir/<stem> and return the image count.
 
-    Source and output numbering both start at zero. Raise ValueError for
+    Default to every tenth frame. Alternatively, interval_seconds uses
+    timestamps relative to start_frame. Raise ValueError for
     invalid options and OSError or cv2.error for input/output failures.
     """
-    _validate_options(frame_interval, start_frame, max_frames, image_format, jpeg_quality, workers)
+    _validate_options(
+        frame_interval,
+        start_frame,
+        max_frames,
+        image_format,
+        jpeg_quality,
+        workers,
+        interval_seconds,
+    )
     video = Path(video_path)
     if not video.is_file():
         raise FileNotFoundError(f"Video file not found: {video}")
@@ -109,7 +168,7 @@ def extract_frames(
         # Stage on the same filesystem. Failed encodes leave old outputs intact.
         with TemporaryDirectory(dir=destination.parent) as tmp:
             staging = Path(tmp)
-            frames = _sample_frames(cap, start_frame, frame_interval)
+            frames = _sample_frames(cap, start_frame, frame_interval or 10, interval_seconds)
             count = _save_frames(
                 islice(frames, max_frames), staging, image_format, jpeg_quality, workers
             )
@@ -129,7 +188,7 @@ def extract_frames(
 def process_video_directory(
     video_dir: str | Path,
     output_dir: str | Path,
-    frame_interval: int = 10,
+    frame_interval: int | None = None,
     *,
     recursive: bool = False,
     **options,
@@ -184,12 +243,15 @@ def main(argv=None) -> int:
         help="video file or directory",
     )
     parser.add_argument("-o", "--output", type=Path, default=Path("frames"), help="output root")
-    parser.add_argument(
+    sampling = parser.add_mutually_exclusive_group()
+    sampling.add_argument(
         "-i",
         "--interval",
         type=int,
-        default=10,
-        help="save every Nth frame, 1 saves all",
+        help="save every Nth frame (normally 10), 1 saves all",
+    )
+    sampling.add_argument(
+        "--interval-seconds", type=float, help="sample by elapsed seconds, e.g. 0.5"
     )
     parser.add_argument("--start-frame", type=int, default=0, help="first source frame, zero-based")
     parser.add_argument("--max-frames", type=int, help="image limit per video")
@@ -219,12 +281,14 @@ def main(argv=None) -> int:
             args.format,
             args.jpeg_quality,
             args.workers,
+            args.interval_seconds,
         )
         failed = process_video_directory(
             args.input,
             args.output,
             args.interval,
             recursive=args.recursive,
+            interval_seconds=args.interval_seconds,
             start_frame=args.start_frame,
             max_frames=args.max_frames,
             image_format=args.format,

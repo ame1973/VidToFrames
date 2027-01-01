@@ -2,7 +2,7 @@
 
 [English](README.md) · [贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md) · [MIT 许可证](LICENSE)
 
-VidToFrames（原名 VideoFramer）用 Python 和 OpenCV 在本地从视频中按帧号提取 JPG 或 PNG 图片。可以处理单个视频，也可以批量处理整个目录。
+VidToFrames（原名 VideoFramer）用 Python 和 OpenCV 在本地按帧号或时间间隔提取 JPG 或 PNG 图片。可以处理单个视频，也可以批量处理整个目录。
 
 ```sh
 vidtoframes clip.mp4 --start-frame 30 --interval 15 --max-frames 3
@@ -33,6 +33,7 @@ vidtoframes --help
 | --- | --- |
 | 处理 `video/` 下的视频，每 10 帧取 1 张 | `vidtoframes` |
 | 逐帧导出 PNG | `vidtoframes clip.mp4 -i 1 -f png -o stills` |
+| 每 500 毫秒保存一张图片 | `vidtoframes clip.mp4 --interval-seconds 0.5 -o samples` |
 | 包括子目录，每个视频最多取 12 张预览图 | `vidtoframes "my videos" -r -i 60 --max-frames 12 -o previews` |
 | 减小 JPG 文件体积，使用单线程写入 | `vidtoframes clip.mp4 --jpeg-quality 80 -j 1 -o compact` |
 
@@ -45,6 +46,7 @@ vidtoframes --help
 | `input` | `video` | 本地视频文件或目录 |
 | `-o`、`--output` | `frames` | 输出根目录 |
 | `-i`、`--interval` | `10` | 相邻两张图片的源帧号之差，设为 `1` 可逐帧导出 |
+| `--interval-seconds` | 关闭 | 以秒为单位的正数，可含小数，与 `-i` 互斥 |
 | `--start-frame` | `0` | 第一张图片对应的源帧号 |
 | `--max-frames` | 不限 | 每个视频最多保存的图片数，须为正整数 |
 | `-f`、`--format` | `jpg` | 图片格式，可选 `jpg` 或 `png` |
@@ -53,7 +55,11 @@ vidtoframes --help
 | `-r`、`--recursive` | 关闭 | 扫描子目录并保留相对路径 |
 | `--overwrite` | 关闭 | 允许替换已有输出目录中的同名图片 |
 
-抽帧间隔按**帧号**计算。对于恒定 30 fps 的视频，`-i 30` 相当于每秒取一张。可变帧率视频的相邻图片未必间隔相同的时间。
+### 按时间抽帧
+
+每 30 帧取一张用 `-i 30`，每秒取一张用 `--interval-seconds 1`。按时间抽帧时，程序将 `--start-frame` 指定的帧作为时间零点，每次选取到达或超过目标时间的第一帧。即使视频时间戳一次跨过多个采样点，同一帧也只保存一次。
+
+程序优先使用视频时间戳，支持可变帧率。时间戳缺失或不再递增时，改用视频报告的帧率估算后续时间。两者都不可用时，请改用按帧号抽取。
 
 ## 输出目录和重复运行
 
@@ -79,6 +85,7 @@ vidtoframes --help
 from video_to_frames import extract_frames, process_video_directory
 
 count = extract_frames("clip.mp4", "stills", 5, image_format="png", max_frames=20)
+samples = extract_frames("clip.mp4", "samples", interval_seconds=0.5)
 failed = process_video_directory("video", "batch", frame_interval=30, recursive=True)
 ```
 
