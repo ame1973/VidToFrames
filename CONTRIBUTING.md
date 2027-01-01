@@ -41,6 +41,16 @@ python -m benchmarks.compare sample.mp4 --runs 3 --workers 4
 
 The script compares the original sequential `read` and `imwrite` loop with the current extractor. It tests intervals 10 and 1, expecting 30 and 300 matching JPEGs for the sample. Use `--interval 10` to skip the full export.
 
+For additional checks, use the same video and vary one setting at a time.
+
+```sh
+python -m benchmarks.compare sample.mp4 --read-only --interval 1 10 60
+python -m benchmarks.compare sample.mp4 --format png --interval 30
+python -m benchmarks.compare sample.mp4 --scene-threshold 0.03 --interval 1
+```
+
+Read-only runs consume the Python iterator. Scene runs compare a single writer with the requested writer count and verify source indices in filenames. The report includes stream metadata, median seconds and the range of measured times. Export runs also check image bytes and report total output size.
+
 Each implementation gets a warm-up and a fresh directory for every run. The script alternates the execution order and reports median elapsed times. File verification and cleanup happen outside the timer. Include versions, video properties, worker count and any unusual variation with your results. Performance depends on the decoder, CPU, storage and system load.
 
 ## Publish a release
