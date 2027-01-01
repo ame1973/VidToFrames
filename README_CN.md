@@ -44,6 +44,7 @@ vidtoframes --help
 
 | 参数 | 默认值 | 用途 |
 | --- | --- | --- |
+| `--version` | | 显示 VidToFrames 版本号并退出 |
 | `input` | `video` | 本地视频文件或目录 |
 | `-o`、`--output` | `frames` | 输出根目录 |
 | `-i`、`--interval` | `10` | 相邻两张图片的源帧号之差，设为 `1` 可逐帧导出 |

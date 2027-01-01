@@ -375,6 +375,13 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(self.cli(missing, "-o", self.output), 1)
         self.assertFalse(self.output.exists())
 
+    def test_version_exits_without_processing_input(self):
+        with self.assertRaises(SystemExit) as result:
+            self.cli("--version")
+        self.assertEqual(result.exception.code, 0)
+        self.assertEqual(self.stdout.getvalue().strip(), f"VidToFrames {vtf.__version__}")
+        self.assertEqual(self.stderr.getvalue(), "")
+
     def test_help_explains_implicit_defaults(self):
         with self.assertRaises(SystemExit) as result:
             self.cli("--help")

@@ -13,6 +13,8 @@ from time import perf_counter
 
 import cv2
 
+__version__ = "0.1.0"
+
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
 
 
@@ -363,6 +365,7 @@ def process_video_directory(
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=f"VidToFrames {__version__}")
     parser.add_argument(
         "input",
         nargs="?",

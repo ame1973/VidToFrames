@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vidtoframes"
-version = "0.1.0.dev0"
+dynamic = ["version"]
 description = "Extract evenly spaced JPEG or PNG frames from local videos with OpenCV."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,6 +17,9 @@ vidtoframes = "video_to_frames:main"
 
 [tool.setuptools]
 py-modules = ["video_to_frames"]
+
+[tool.setuptools.dynamic]
+version = {attr = "video_to_frames.__version__"}
 
 [tool.ruff]
 line-length = 100

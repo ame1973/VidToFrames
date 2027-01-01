@@ -44,6 +44,7 @@ You can also run `python video_to_frames.py` from the repository root with the s
 
 | Argument | Default | Behavior |
 | --- | --- | --- |
+| `--version` | | Print the VidToFrames version and exit |
 | `input` | `video` | A local file or directory |
 | `-o`, `--output` | `frames` | Parent directory for the results |
 | `-i`, `--interval` | `10` | Distance in source frames between images. Use `1` for every frame |
