@@ -1,61 +1,87 @@
-[English Documentation](README.md)
+# VidToFrames
 
-# VideoFramer
+[English](README.md) · [贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md) · [MIT 许可证](LICENSE)
 
-一个轻量级且高效的视频帧提取工具。VideoFramer 允许您轻松地将视频文件转换为连续的图像帧，并且支持自定义设置。
+VidToFrames（原名 VideoFramer）用 Python 和 OpenCV 在本地从视频中按帧号提取 JPG 或 PNG 图片。可以处理单个视频，也可以批量处理整个目录。
 
-## 主要特性
-- 支持多种视频格式（MP4、AVI、MOV 等）
-- 可调节的帧提取率
-- 支持批量处理
-- 可自定义输出格式（JPG、PNG）
-- 简单的命令行界面
-- 跨平台兼容（Windows、macOS、Linux）
-
-## 应用场景
-- 视频分析
-- 机器学习数据集准备
-- 动画参考
-- 缩略图生成
-- 动作研究
-
-## 环境要求
-
-- Python 3.x
-- OpenCV (cv2)
-- pathlib
-
-## 安装
-
-```bash
-pip install opencv-python
+```sh
+vidtoframes clip.mp4 --start-frame 30 --interval 15 --max-frames 3
 ```
 
-## 使用方法
+如果视频至少有 61 帧，这条命令会提取源视频中编号为 **30、45、60** 的三帧，依次保存为 `frames/clip/frame_0000.jpg`、`frame_0001.jpg` 和 `frame_0002.jpg`。源帧号和输出序号都从 0 开始。
 
-1. 将视频文件放入 `video` 目录
-2. 运行脚本：
-```bash
-python video_to_frames.py
+## 从源码安装
+
+请使用 Python 3.10 或更高版本。在仓库根目录创建虚拟环境。
+
+```sh
+python -m venv .venv
 ```
-3. 提取的帧将保存在 `frames` 目录中
 
-## 配置
+Windows PowerShell 用户执行 `./.venv/Scripts/Activate.ps1` 激活环境。使用 Bash 或 Zsh 时执行 `source .venv/bin/activate`。接着安装本地项目及依赖。
 
-您可以在脚本中修改以下参数：
-- `frame_interval`：跳过的帧数（默认：10）
-- `video_directory`：输入视频目录（默认："video"）
-- `output_directory`：输出帧目录（默认："frames"）
+```sh
+python -m pip install .
+vidtoframes --help
+```
 
-## 支持的视频格式
+原有的 `python -m pip install -r requirements.txt` 也可以安装项目。若已有其他版本的 OpenCV 包，建议使用新的虚拟环境，避免包冲突。
 
-- .mp4
-- .avi
-- .mov
-- .mkv
+## 常用命令
 
-## 许可证
+| 需求 | 命令 |
+| --- | --- |
+| 处理 `video/` 下的视频，每 10 帧取 1 张 | `vidtoframes` |
+| 逐帧导出 PNG | `vidtoframes clip.mp4 -i 1 -f png -o stills` |
+| 包括子目录，每个视频最多取 12 张预览图 | `vidtoframes "my videos" -r -i 60 --max-frames 12 -o previews` |
+| 减小 JPG 文件体积，使用单线程写入 | `vidtoframes clip.mp4 --jpeg-quality 80 -j 1 -o compact` |
 
-本项目采用 MIT 许可证 - 查看 [LICENSE](LICENSE) 文件了解详情。
+也可以在仓库根目录继续使用 `python video_to_frames.py`，参数完全相同。所有相对路径都从当前工作目录算起。
 
----
+## 参数
+
+| 参数 | 默认值 | 用途 |
+| --- | --- | --- |
+| `input` | `video` | 本地视频文件或目录 |
+| `-o`、`--output` | `frames` | 输出根目录 |
+| `-i`、`--interval` | `10` | 相邻两张图片的源帧号之差，设为 `1` 可逐帧导出 |
+| `--start-frame` | `0` | 第一张图片对应的源帧号 |
+| `--max-frames` | 不限 | 每个视频最多保存的图片数，须为正整数 |
+| `-f`、`--format` | `jpg` | 图片格式，可选 `jpg` 或 `png` |
+| `--jpeg-quality` | `95` | JPG 质量，范围为 0 到 100，输出 PNG 时忽略 |
+| `-j`、`--workers` | `4` | 图片编码和写入线程数，设为 `1` 时串行处理 |
+| `-r`、`--recursive` | 关闭 | 扫描子目录并保留相对路径 |
+| `--overwrite` | 关闭 | 允许替换已有输出目录中的同名图片 |
+
+抽帧间隔按**帧号**计算。对于恒定 30 fps 的视频，`-i 30` 相当于每秒取一张。可变帧率视频的相邻图片未必间隔相同的时间。
+
+## 输出目录和重复运行
+
+扫描目录时识别 `.mp4`、`.avi`、`.mov`、`.mkv`、`.webm` 和 `.m4v`，扩展名不区分大小写。其他格式可以直接指定文件路径。能否读取取决于本机 OpenCV 可用的解码器。
+
+运行 `vidtoframes video -r` 后，`video/day1/clip.mp4` 的第一张图片会保存为 `frames/day1/clip/frame_0000.jpg`。
+
+- **默认保护已有结果。** 如果视频对应的输出子目录已经存在，请用 `-o` 选择新目录，或明确指定 `--overwrite`。覆盖时只替换同名图片，上一次导出多出的帧和其他文件都会保留。制作数据集时建议使用全新目录。
+- 同一目录里的 `clip.mov` 和 `clip.mp4` 会对应同一个输出目录。即使开启覆盖，两者也都会报错。请重命名其中一个文件，或分两次指定不同的输出目录。
+- 每个视频的图片先写入输出目录旁的临时目录，请为整组图片预留空间。开启覆盖后，最后一步会逐个替换文件。
+
+## 性能与排错
+
+程序按顺序读取视频，只取回需要保存的帧。图片编码和写入可以与读取并行，排队等待写入的帧数有上限。部分编码格式仍需解码中间帧，起始帧号很大时可能需要等待。
+
+- 处理高分辨率视频或内存紧张时，可试用 `-j 1` 或 `-j 2`。如果主要耗时在图片编码上，可以尝试增加线程数。
+- 没有输出时，请检查输入路径、解码器、输出目录写入权限和起始帧号。视频损坏导致的提前结束与正常结束有时难以区分，重要任务请核对最终帧数。
+- 批处理遇到单个视频出错会继续处理其他文件，最后汇总结果。退出码 `0` 表示全部成功，`1` 表示输入不存在、目录中没有匹配的视频或至少有一个视频失败，`2` 表示参数有误。
+
+## Python 调用
+
+```python
+from video_to_frames import extract_frames, process_video_directory
+
+count = extract_frames("clip.mp4", "stills", 5, image_format="png", max_frames=20)
+failed = process_video_directory("video", "batch", frame_interval=30, recursive=True)
+```
+
+`extract_frames` 返回成功保存的图片数量。配置错误会抛出 `ValueError`，文件或编解码异常会抛出 `OSError` 或 `cv2.error`。批处理函数支持相同的抽帧选项，会报告各视频的错误并返回失败数量。输入目录不存在或没有匹配视频时会抛出 `FileNotFoundError`。
+
+测试、性能复测和问题反馈方式见[贡献指南](CONTRIBUTING.md)。

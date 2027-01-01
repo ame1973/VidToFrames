@@ -1,61 +1,87 @@
-[中文文档](README_CN.md)
+# VidToFrames
 
-# VideoFramer
+[简体中文](README_CN.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
-A lightweight and efficient tool for extracting frames from video files. VideoFramer allows you to easily convert videos into sequential image frames with customizable settings.
+Extract numbered JPEG or PNG images from one video or a directory of videos. VidToFrames (formerly VideoFramer) runs locally with Python and OpenCV.
 
-## Key Features
-- Extract frames from various video formats (MP4, AVI, MOV, etc.)
-- Adjustable frame extraction rate
-- Batch processing support
-- Customizable output formats (JPG, PNG)
-- Simple command-line interface
-- Cross-platform compatibility (Windows, macOS, Linux)
-
-## Use Cases
-- Video analysis
-- Machine learning dataset preparation
-- Animation reference
-- Thumbnail generation
-- Motion study
-
-## Requirements
-
-- Python 3.x
-- OpenCV (cv2)
-- pathlib
-
-## Installation
-
-```bash
-pip install opencv-python
+```sh
+vidtoframes clip.mp4 --start-frame 30 --interval 15 --max-frames 3
 ```
 
-## Usage
+For a clip with at least 61 frames, this saves source frames **30, 45 and 60** as `frames/clip/frame_0000.jpg`, `frame_0001.jpg` and `frame_0002.jpg`. Both source indices and output numbering start at zero.
 
-1. Place your videos in the `video` directory
-2. Run the script:
-```bash
-python video_to_frames.py
+## Install from source
+
+Use Python 3.10 or newer. From the repository root, create a virtual environment.
+
+```sh
+python -m venv .venv
 ```
-3. Extracted frames will be saved in the `frames` directory
 
-## Configuration
+Activate it with `./.venv/Scripts/Activate.ps1` in Windows PowerShell or `source .venv/bin/activate` in Bash or Zsh. Then install the local project and its dependencies.
 
-You can modify these parameters in the script:
-- `frame_interval`: Number of frames to skip (default: 10)
-- `video_directory`: Input video directory (default: "video")
-- `output_directory`: Output frames directory (default: "frames")
+```sh
+python -m pip install .
+vidtoframes --help
+```
 
-## Supported Video Formats
+The existing `python -m pip install -r requirements.txt` command also installs the local project. Use a fresh environment if you already have another OpenCV package installed.
 
-- .mp4
-- .avi
-- .mov
-- .mkv
+## Common tasks
 
-## License
+| Task | Command |
+| --- | --- |
+| Save every tenth frame of each video directly inside `video/` | `vidtoframes` |
+| Export every frame as PNG | `vidtoframes clip.mp4 -i 1 -f png -o stills` |
+| Make up to 12 previews per video, including subdirectories | `vidtoframes "my videos" -r -i 60 --max-frames 12 -o previews` |
+| Reduce JPEG size and use a single writer | `vidtoframes clip.mp4 --jpeg-quality 80 -j 1 -o compact` |
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+You can also run `python video_to_frames.py` from the repository root with the same arguments. Relative paths use the current working directory.
 
----
+## Options
+
+| Argument | Default | Behavior |
+| --- | --- | --- |
+| `input` | `video` | A local file or directory |
+| `-o`, `--output` | `frames` | Parent directory for the results |
+| `-i`, `--interval` | `10` | Distance in source frames between images. Use `1` for every frame |
+| `--start-frame` | `0` | First source index to include |
+| `--max-frames` | Unlimited | Positive limit on images saved per video |
+| `-f`, `--format` | `jpg` | `jpg` or `png` |
+| `--jpeg-quality` | `95` | JPEG quality from 0 to 100. Ignored for PNG |
+| `-j`, `--workers` | `4` | Image encoding and writing threads. Use `1` for serial processing |
+| `-r`, `--recursive` | Off | Scan subdirectories and preserve their relative paths |
+| `--overwrite` | Off | Replace matching image files in existing output directories |
+
+Sampling follows **frame numbers**. At a constant 30 fps, `-i 30` saves one image per second. Variable frame rate footage can yield uneven time intervals.
+
+## Files and reruns
+
+Directory scans match `.mp4`, `.avi`, `.mov`, `.mkv`, `.webm` and `.m4v` case-insensitively. You can pass other files directly. Decoding depends on the codecs available to OpenCV.
+
+With `vidtoframes video -r`, `video/day1/clip.mp4` becomes `frames/day1/clip/frame_0000.jpg` and so on.
+
+- **Existing results are protected.** If the per-video directory already exists, use a new output root or explicitly pass `--overwrite`. Replacing matching images leaves other files, including extra frames from longer runs, in place. Use a fresh directory for a clean dataset.
+- Two inputs such as `clip.mov` and `clip.mp4` in the same folder map to the same target. Both are reported as failures, even with `--overwrite`. Rename one or run them separately with different output roots.
+- Each video is encoded into a temporary directory under the output parent. Allow enough free space for a complete set of images. When overwriting, the final replacements happen one file at a time.
+
+## Performance and troubleshooting
+
+The reader advances sequentially and retrieves only selected frames. A bounded queue lets image writers work alongside the reader. Some codecs still need to decode intermediate frames. Large start indices can take time.
+
+- For high-resolution input or limited RAM, try `-j 1` or `-j 2`. More writers may help when image encoding dominates.
+- If no frames are saved, check the input path, video codec, output permissions and starting index. OpenCV can signal an early end of a damaged stream the same way as normal end of file. Check the reported count for important exports.
+- The command continues after individual video errors and reports a summary. Exit status `0` means success, `1` means missing input, no matching files or at least one failed video, and `2` means invalid arguments.
+
+## Python API
+
+```python
+from video_to_frames import extract_frames, process_video_directory
+
+count = extract_frames("clip.mp4", "stills", 5, image_format="png", max_frames=20)
+failed = process_video_directory("video", "batch", frame_interval=30, recursive=True)
+```
+
+`extract_frames` returns the saved image count. Invalid settings raise `ValueError`. File and codec failures raise `OSError` or `cv2.error`. The batch function accepts the same extraction options, reports individual failures and returns their count. Missing or empty input directories raise `FileNotFoundError`.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, benchmarking and bug reports.
