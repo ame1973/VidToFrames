@@ -128,7 +128,7 @@ Use the same keywords in Python, e.g. `iter_frames("clip.mp4", timestamps=[0.25,
 
 For large selections in Python, use `frame_indices=range(0, 1000000, 30)` to validate only the endpoints and avoid building a list.
 
-Explicit `frame_indices` or `timestamps` must be strictly increasing and non-negative. Use one list without intervals or ranges. Put the input before the list. Times landing on one frame yield it once. Reading stops at the last target or `max_frames`. Unreachable targets or an empty range raise `OSError`. Already yielded frames remain available, but a failed export publishes no images for that video.
+Explicit `frame_indices` or `timestamps` must be strictly increasing and non-negative. Use one list without intervals or ranges. Put the input before the list. Times landing on one frame yield it once. Reading stops at the last target or `max_frames`. Unreachable targets or an empty range raise `OSError`. Frames already yielded remain available. Sampling errors discard the staged images before any existing outputs are replaced.
 
 ### Inspect a video
 
@@ -188,7 +188,7 @@ The reader advances sequentially and retrieves only selected frames. A bounded q
 
 ## Python API
 
-To use VidToFrames in another project, add `"vidtoframes>=1.0,<2"` to `[project].dependencies` in `pyproject.toml`. For an exact version use `python -m pip install vidtoframes==1.0.0`. You can also download the wheel from [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) and run `python -m pip install ./vidtoframes-1.0.0-py3-none-any.whl` in the download folder.
+To use VidToFrames in another project, add `"vidtoframes>=1.0,<2"` to `[project].dependencies` in `pyproject.toml`. To pin a specific published version, for example 1.0.0, use `python -m pip install vidtoframes==1.0.0`. You can also download the wheel from [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) and run `python -m pip install ./vidtoframes-1.0.0-py3-none-any.whl` in the download folder.
 
 ### 1.x compatibility
 

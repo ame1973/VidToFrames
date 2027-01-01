@@ -128,7 +128,7 @@ Python 中使用下划线参数名，例如 `iter_frames("clip.mp4", timestamps=
 
 Python 中选择大量等间隔目标时，可用 `frame_indices=range(0, 1000000, 30)`，只校验首尾，无需创建列表。
 
-`frame_indices` 和 `timestamps` 只能选一个，列表必须非负、严格递增，不能与间隔或范围混用。命令行中把视频路径放在列表前面。多个时间点落在同一帧时只取一次。达到最后一个目标或 `max_frames` 上限后停止读取。目标越界或范围内没有帧会引发 `OSError`，迭代器已返回的帧仍可用，失败视频不会留下部分导出图片。
+`frame_indices` 和 `timestamps` 只能选一个，列表必须非负、严格递增，不能与间隔或范围混用。命令行中把视频路径放在列表前面。多个时间点落在同一帧时只取一次。达到最后一个目标或 `max_frames` 上限后停止读取。目标越界或范围内没有帧会引发 `OSError`，迭代器已返回的帧仍可用。上述采样错误会在替换旧文件前丢弃暂存图片。
 
 ### 查看视频信息
 
@@ -188,7 +188,7 @@ Python 中选择大量等间隔目标时，可用 `frame_indices=range(0, 100000
 
 ## Python 调用
 
-在其他项目的 `pyproject.toml` 中，可将 `"vidtoframes>=1.0,<2"` 加入 `[project].dependencies`。如需固定版本，请用 `python -m pip install vidtoframes==1.0.0`。也可从 [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) 下载 wheel，在下载目录执行 `python -m pip install ./vidtoframes-1.0.0-py3-none-any.whl`。
+在其他项目的 `pyproject.toml` 中，可将 `"vidtoframes>=1.0,<2"` 加入 `[project].dependencies`。如需固定已发布的版本，以 1.0.0 为例，使用 `python -m pip install vidtoframes==1.0.0`。也可从 [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) 下载 wheel，在下载目录执行 `python -m pip install ./vidtoframes-1.0.0-py3-none-any.whl`。
 
 ### 1.x 兼容性
 
