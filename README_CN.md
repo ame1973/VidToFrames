@@ -12,18 +12,37 @@ vidtoframes clip.mp4 --start-frame 30 --interval 15 --max-frames 3
 
 ## 直接下载命令行工具
 
-打开[最新版本](https://github.com/ame1973/VidToFrames/releases/latest)，在 **Assets** 中按文件名后缀选择压缩包。完整解压并保留可执行文件旁的 `_internal` 目录。压缩包已包含 Python 和 OpenCV，无需单独安装。
+打开[最新版本](https://github.com/ame1973/VidToFrames/releases/latest)，在 **Assets** 中按平台下载**一个文件**即可。从 v0.1.1 起，程序内置 Python 和 OpenCV，可单独移动，无需解压或保留 `_internal` 目录。
 
-| 平台 | 压缩包后缀 | 在解压目录中查看版本 |
-| --- | --- | --- |
-| Windows x64（PowerShell） | `windows-x64.zip` | `.\vidtoframes.exe --version` |
-| macOS（Apple 芯片） | `macos-arm64.tar.gz` | `./vidtoframes --version` |
-| macOS（Intel 芯片） | `macos-x64.tar.gz` | `./vidtoframes --version` |
-| Linux x64（在 Ubuntu 24.04 上构建） | `linux-x64.tar.gz` | `./vidtoframes --version` |
+| 平台 | 文件名后缀 |
+| --- | --- |
+| Windows x64 | `-windows-x64.exe` |
+| macOS（Apple 芯片） | `-macos-arm64` |
+| macOS（Intel 芯片） | `-macos-x64` |
+| Linux x64（在 Ubuntu 24.04 上构建） | `-linux-x64` |
 
-在解压目录打开终端。使用下方示例时，Windows 用户将 `vidtoframes` 换成 `.\vidtoframes.exe`，macOS 和 Linux 用户换成 `./vidtoframes`，再将 `clip.mp4` 换成实际视频路径。
+如需校验下载文件，可将 SHA-256 与 `SHA256SUMS.txt` 中对应的一行比对。Windows PowerShell 使用 `Get-FileHash <文件名>`，macOS 使用 `shasum -a 256 <文件名>`，Linux 使用 `sha256sum <文件名>`。请将 `<文件名>` 换成下载的实际文件名。
 
-下载后可将压缩包的 SHA-256 与 `SHA256SUMS.txt` 中对应的一行比对。Windows PowerShell 使用 `Get-FileHash .\archive.zip`，macOS 使用 `shasum -a 256 archive.tar.gz`，Linux 使用 `sha256sum archive.tar.gz`。请替换为实际文件名。Windows 版未做发布者签名，macOS 版未做开发者签名和公证，首次运行时系统可能会提示安全警告。
+为方便输入，Windows 用户可将文件重命名为 `vidtoframes.exe`，macOS 和 Linux 用户可重命名为 `vidtoframes`。在文件所在目录打开终端。
+
+**Windows PowerShell**
+
+```powershell
+.\vidtoframes.exe --version
+.\vidtoframes.exe "C:\Videos\clip.mp4" --interval-seconds 0.5
+```
+
+**macOS 和 Linux**
+
+```sh
+chmod +x ./vidtoframes
+./vidtoframes --version
+./vidtoframes "/path/to/clip.mp4" --interval-seconds 0.5
+```
+
+请换成实际视频路径。如果没有把程序加入 PATH，使用下方示例时请将 `vidtoframes` 换成 `.\vidtoframes.exe` 或 `./vidtoframes`。
+
+程序每次启动时会自动将运行依赖解包到系统临时目录，请预留空间，启动时可能需要稍等。Windows 版未做发布者签名，macOS 版未做开发者签名和公证，首次运行时系统可能会提示安全警告。
 
 ## 从源码安装
 

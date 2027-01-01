@@ -12,18 +12,37 @@ For a clip with at least 61 frames, this saves source frames **30, 45 and 60** a
 
 ## Download the CLI
 
-Get the [latest release](https://github.com/ame1973/VidToFrames/releases/latest). Python and OpenCV are included. Select the archive by its filename ending and extract the entire folder. Keep `_internal` next to the executable.
+Download **one file** from **Assets** on the [latest release](https://github.com/ame1973/VidToFrames/releases/latest). Since v0.1.1, each executable includes Python and OpenCV. You can move it anywhere without an `_internal` directory.
 
-| Platform | Archive ending | Check the version in the extracted folder |
-| --- | --- | --- |
-| Windows x64 (PowerShell) | `windows-x64.zip` | `.\vidtoframes.exe --version` |
-| macOS on Apple Silicon | `macos-arm64.tar.gz` | `./vidtoframes --version` |
-| macOS on Intel | `macos-x64.tar.gz` | `./vidtoframes --version` |
-| Linux x64 (built on Ubuntu 24.04) | `linux-x64.tar.gz` | `./vidtoframes --version` |
+| Platform | Filename ending |
+| --- | --- |
+| Windows x64 | `-windows-x64.exe` |
+| macOS on Apple Silicon | `-macos-arm64` |
+| macOS on Intel | `-macos-x64` |
+| Linux x64 (built on Ubuntu 24.04) | `-linux-x64` |
 
-Run the examples below in a terminal, replacing `vidtoframes` with `.\vidtoframes.exe` on Windows or `./vidtoframes` on macOS and Linux. Replace `clip.mp4` with the path to your video.
+To verify the download, compare its SHA-256 with the matching line in `SHA256SUMS.txt`. Use `Get-FileHash <file>` in PowerShell, `shasum -a 256 <file>` on macOS or `sha256sum <file>` on Linux. Replace `<file>` with the downloaded filename.
 
-Compare the archive's SHA-256 with the matching line in `SHA256SUMS.txt`. Use `Get-FileHash .\archive.zip` in PowerShell, `shasum -a 256 archive.tar.gz` on macOS or `sha256sum archive.tar.gz` on Linux with the actual filename. Windows and macOS may display a warning because these builds lack publisher signing and macOS notarization.
+Rename the download to `vidtoframes.exe` on Windows or `vidtoframes` on macOS and Linux. Open a terminal in that folder.
+
+**Windows PowerShell**
+
+```powershell
+.\vidtoframes.exe --version
+.\vidtoframes.exe "C:\Videos\clip.mp4" --interval-seconds 0.5
+```
+
+**macOS and Linux**
+
+```sh
+chmod +x ./vidtoframes
+./vidtoframes --version
+./vidtoframes "/path/to/clip.mp4" --interval-seconds 0.5
+```
+
+Use your video's path. In the examples below, replace `vidtoframes` with `.\vidtoframes.exe` or `./vidtoframes` unless the command is on your PATH.
+
+The executable unpacks its runtime in a temporary directory on each launch. Allow space there and expect a short startup delay. Windows and macOS may display a warning because the builds lack publisher signing and macOS notarization.
 
 ## Install from source
 
