@@ -180,7 +180,7 @@ With `vidtoframes video -r`, `video/day1/clip.mp4` becomes `frames/day1/clip/fra
 
 ## Performance and troubleshooting
 
-The reader advances sequentially and retrieves only selected frames. A bounded queue lets image writers work alongside the reader. Some codecs still need to decode intermediate frames. Large start indices can take time.
+The reader advances sequentially and retrieves only selected frames. A bounded queue lets image writers work alongside the reader. Each completed write frees a slot, while filenames retain sampling order. Some codecs still need to decode intermediate frames. Large start indices can take time.
 
 - For high-resolution input or limited RAM, try `-j 1` or `-j 2`. More writers may help when image encoding dominates.
 - If no frames are saved, check the input path, video codec, output permissions and starting index. OpenCV can signal an early end of a damaged stream the same way as normal end of file. Check the reported count for important exports.

@@ -273,6 +273,32 @@ class ExtractionTests(unittest.TestCase):
             )
             validate.assert_called_once()
 
+    def test_slow_first_write_does_not_block_other_writers(self):
+        from threading import Event
+
+        fourth = Event()
+        write = core._write_image
+
+        def slow_first(path, *args):
+            if path.stem == "frame_0000":
+                self.assertTrue(fourth.wait(timeout=10))
+            if path.stem == "frame_0003":
+                fourth.set()
+            write(path, *args)
+
+        with patch.object(core, "_write_image", slow_first):
+            count = vtf.extract_frames(self.video, self.output, 1, max_frames=4, workers=2)
+        self.assertEqual(count, 4)
+        for i, path in enumerate(sorted(self.dest.iterdir())):
+            self.assertAlmostEqual(
+                cv2.imdecode(np.fromfile(path, np.uint8), 1).mean(), i * 10, delta=2
+            )
+
+    def test_serial_writer_skips_thread_pool(self):
+        with patch.object(core, "ThreadPoolExecutor") as pool:
+            self.assertEqual(vtf.extract_frames(self.video, self.output, workers=1), 3)
+            pool.assert_not_called()
+
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
         cap = cv2.VideoCapture(str(self.video))

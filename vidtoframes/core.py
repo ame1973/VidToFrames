@@ -4,13 +4,14 @@ import math
 import re
 import sys
 import warnings
-from collections import Counter, deque
+from collections import Counter
 from collections.abc import Generator, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
+from queue import SimpleQueue
 from shutil import rmtree
 from string import Formatter
 from tempfile import TemporaryDirectory, mkdtemp
@@ -297,8 +298,9 @@ def _validate_template(template):
 def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize, template, stem):
     params = [cv2.IMWRITE_JPEG_QUALITY, jpeg_quality] if image_format == "jpg" else []
     count = 0
-    pending = deque()
-    with ThreadPoolExecutor(max_workers=workers) as pool:
+    completed = SimpleQueue()
+    pending = 0
+    with ThreadPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as pool:
         for index, frame, ms in frames:
             if template is None:
                 name = f"frame_{count:04d}"
@@ -312,16 +314,19 @@ def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize, t
                 if re.search(r'[<>:"/\\|?*\x00-\x1f]', name):
                     raise OSError("Video name contains characters unsafe for output filenames")
             path = staging / f"{name}.{image_format}"
-            if workers == 1:
+            if pool is None:
                 _write_image(path, frame, params, resize)
             else:
-                pending.append(pool.submit(_write_image, path, frame, params, resize))
-                # Bound memory even if the disk is slower than the decoder.
-                if len(pending) >= workers + 1:
-                    pending.popleft().result()
+                # Names follow source order. Any finished write can free a slot.
+                task = pool.submit(_write_image, path, frame, params, resize)
+                task.add_done_callback(completed.put)
+                pending += 1
+                while pending >= workers + 1 or not completed.empty():
+                    completed.get().result()
+                    pending -= 1
             count += 1
-        for task in pending:
-            task.result()
+        for _ in range(pending):
+            completed.get().result()
     return count
 
 
