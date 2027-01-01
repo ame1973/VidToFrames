@@ -782,3 +782,73 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual([r.saved for r in results], [3, 0, 0])
         self.assertTrue(all("Multiple videos" in r.error for r in results[1:]))
         self.assertFalse((self.output / "sub").exists())
+
+    def test_public_package_contract(self):
+        import inspect
+
+        expected = {
+            "iter_frames": ["video_path", "frame_interval"],
+            "extract_frames": ["video_path", "output_dir", "frame_interval"],
+            "process_video_directory": ["video_dir", "output_dir", "frame_interval"],
+            "iter_video_results": ["video_dir", "output_dir", "frame_interval"],
+            "video_info": ["video_path"],
+        }
+        self.assertTrue(set(expected).issubset(vtf.__all__))
+        for name, params in expected.items():
+            with self.subTest(name=name):
+                sig = inspect.signature(getattr(vtf, name))
+                positional = [
+                    key
+                    for key, p in sig.parameters.items()
+                    if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)
+                ]
+                self.assertEqual(positional, params)
+        self.assertEqual(
+            inspect.signature(vtf.iter_frames).parameters["color_order"].default, "bgr"
+        )
+        self.assertEqual(
+            inspect.signature(vtf.extract_frames).parameters["overwrite"].default, False
+        )
+
+    def test_v1_end_to_end_selection_matches_cli_and_stream(self):
+        options = dict(
+            start_seconds=0.05,
+            end_seconds=0.8,
+            interval_seconds=0.1,
+            min_change=0.11,
+            width=24,
+            height=24,
+            resize_mode="pad",
+            max_frames=3,
+        )
+        expected = list(vtf.iter_frames(self.video, **options))
+        self.assertEqual([i for i, _ in expected], [2, 7, 12])
+        code = self.cli(
+            self.video,
+            "-o",
+            self.output,
+            "--start-seconds",
+            0.05,
+            "--end-seconds",
+            0.8,
+            "--interval-seconds",
+            0.1,
+            "--min-change",
+            0.11,
+            "--width",
+            24,
+            "--height",
+            24,
+            "--resize-mode",
+            "pad",
+            "--max-frames",
+            3,
+            "--filename-template",
+            "{frame}",
+            "-f",
+            "png",
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(list(self.dest.iterdir())), 3)
+        for index, image in expected:
+            np.testing.assert_array_equal(image, cv2.imread(str(self.dest / f"{index}.png")))

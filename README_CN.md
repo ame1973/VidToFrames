@@ -10,6 +10,8 @@ vidtoframes clip.mp4 --start-frame 30 --interval 15 --max-frames 3
 
 如果视频至少有 61 帧，这条命令会提取源视频中编号为 **30、45、60** 的三帧，依次保存为 `frames/clip/frame_0000.jpg`、`frame_0001.jpg` 和 `frame_0002.jpg`。源帧号和输出序号都从 0 开始。
 
+本页介绍 **1.0.0 源码**。如使用 v0.2.0 下载版，请查看[对应文档](https://github.com/ame1973/VidToFrames/blob/v0.2.0/README_CN.md)。新功能可在本仓库根目录用 `python -m pip install .` 安装。
+
 ## 直接下载命令行工具
 
 打开[最新版本](https://github.com/ame1973/VidToFrames/releases/latest)，在 **Assets** 中按平台下载**一个文件**即可。从 v0.1.1 起，程序内置 Python 和 OpenCV，可单独移动，无需解压或保留 `_internal` 目录。
@@ -84,6 +86,11 @@ vidtoframes --help
 | `-i`、`--interval` | `10` | 相邻两张图片的源帧号之差，设为 `1` 可逐帧导出 |
 | `--interval-seconds` | 关闭 | 以秒为单位的正数，可含小数，与 `-i` 互斥 |
 | `--start-frame` | `0` | 第一张图片对应的源帧号 |
+| `--info` | 关闭 | 读取单个视频的 JSON 信息后退出 |
+| `--start-seconds`、`--end-seconds` | 无 | 起点包含，终点排除，单位为秒 |
+| `--frame-indices`、`--timestamps` | 无 | 选择一组递增的帧号或时间点，单位为帧或秒 |
+| `--filename-template` | `frame_{index:04d}` | 不含扩展名的文件名模板 |
+| `--min-change`、`--scene-threshold` | 关闭 | 只选一种，阈值范围 (0, 1] |
 | `--max-frames` | 不限 | 每个视频最多保存的图片数，须为正整数 |
 | `-f`、`--format` | `jpg` | 图片格式，可选 `jpg` 或 `png` |
 | `--jpeg-quality` | `95` | JPG 质量，范围为 0 到 100，输出 PNG 时忽略 |
@@ -142,7 +149,7 @@ Python 中使用下划线参数名，例如 `iter_frames("clip.mp4", timestamps=
 [############--------]  64% 386/600 frames ETA 00:00:02 192.8 fps
 ```
 
-进度条统计**已读取的源帧数**，包括跳过的帧。最终汇总统计保存的图片数。预计剩余时间会考虑 `--max-frames`，按时间抽帧时会用视频报告的帧率估算，实际耗时受编码速度和视频元数据影响。总帧数未知或读取数量超过预估时，处理过程中只显示已读帧数和速度。图片全部写入成功后才会显示完成。
+进度条统计**已读取的源帧数**，包括跳过的帧。最终汇总统计保存的图片数。预计剩余时间会考虑 `--max-frames`，按时间抽帧时会用视频报告的帧率估算，实际耗时受编码速度和视频元数据影响。指定时间点、时间范围、启用画面变化过滤、总帧数未知或读取数量超过预估时，处理过程中只显示已读帧数和速度。图片全部写入成功后才会显示完成。
 
 ### 自定义导出文件名
 
@@ -170,15 +177,19 @@ Python 中使用下划线参数名，例如 `iter_frames("clip.mp4", timestamps=
 
 ## Python 调用
 
-从 v0.2.0 起，Python 3.10 及以上的项目可以直接使用 `vidtoframes`。在 [PyPI](https://pypi.org/project/vidtoframes/) 上架后可用以下命令安装，也可从 [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) 下载对应版本的 wheel 后在本地安装。
+使用 Python 3.10 或更高版本，依赖 NumPy 和 `opencv-python`。安装当前检出的代码请运行 `python -m pip install .`。要使用已经发布的版本，请到 [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) 下载对应的 wheel 后用 `python -m pip install ./文件名.whl` 安装。运行 `python -m vidtoframes --version` 确认版本。
 
-```sh
-python -m pip install vidtoframes==0.2.0
-# GitHub wheel
-python -m pip install ./vidtoframes-0.2.0-py3-none-any.whl
-```
+### 1.x 兼容性
 
-可在 `pyproject.toml` 的 `[project].dependencies` 中添加 `"vidtoframes==0.2.0"` 来固定 PyPI 版本。依赖 NumPy 和 `opencv-python`。
+从包顶层导入下表中的函数以及 `VideoInfo`、`VideoResult`、`VIDEO_EXTENSIONS` 和 `__version__`。1.x 保留已记录的位置参数、默认行为、返回值和命令行退出码。新选项通过关键字传递。自动化程序应使用返回值或 JSON，终端进度和错误文本可能调整。
+
+| 函数 | 结果 |
+| --- | --- |
+| `iter_frames` | 按需返回源帧号和图像 |
+| `extract_frames` | 单视频保存的图片数 |
+| `process_video_directory` | 批处理失败的视频数 |
+| `iter_video_results` | 每个视频一个 `VideoResult` |
+| `video_info` | 一个 `VideoInfo` |
 
 旧的 `video_to_frames` 导入方式仍可用。命令行可用 `python -m vidtoframes` 或 `vidtoframes` 启动。
 
@@ -193,7 +204,7 @@ for index, image in iter_frames("clip.mp4", interval_seconds=0.5, width=640):
 
 若下游库需要 RGB，请使用 `iter_frames("clip.mp4", color_order="rgb")`。只对选中且缩放后的帧转换颜色顺序，默认值为 `"bgr"`。
 
-每次迭代返回从 0 开始的**源帧号**和一张 NumPy `uint8` 图像。数组形状为（高、宽、通道数），颜色通道顺序为 OpenCV 使用的 BGR。程序按需读取，不编码、不写图片。例如设置 `start_frame=3, frame_interval=4, max_frames=3`，视频足够长时会得到第 3、7、11 帧。采样和缩放规则与命令行一致。
+每次迭代返回从 0 开始的**源帧号**和一张 NumPy `uint8` 图像。数组形状为（高、宽、通道数），默认颜色通道顺序为 OpenCV 使用的 BGR。程序按需读取，不编码、不写图片。例如设置 `start_frame=3, frame_interval=4, max_frames=3`，视频足够长时会得到第 3、7、11 帧。采样和缩放规则与命令行一致。
 
 第一次迭代时才会校验参数并打开视频。遍历完成或读取出错时会释放视频。如果可能提前退出循环，请用 `contextlib.closing` 确保及时关闭。
 

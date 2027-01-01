@@ -2,17 +2,20 @@
 
 ## Unreleased
 
+## 1.0.0 - Unreleased
+
+### Sampling and Python API / 抽帧与 Python 接口
+
 - Select a half-open time range, exact frame indices or timestamps from Python and the CLI. Stop reading at the last requested target.
-
 - Inspect video dimensions, frame rate, frame count and estimated duration with `video_info` or `--info`.
-
 - Customize image filenames with source indices, output numbers, video names and timestamps.
-
 - Optionally filter near duplicates or sample abrupt visual changes with small color previews.
-
 - Request RGB arrays from `iter_frames` while keeping BGR as the default.
-
 - Collect per-video export results with `iter_video_results`.
+- Keep positional arguments, default filenames, BGR arrays, legacy imports and exit codes compatible with v0.2.0.
+- Calculate fallback timestamps from a fixed origin to avoid cumulative drift.
+
+支持按时间范围、指定帧号和时间点抽帧，查看视频信息，自定义输出文件名，过滤相似画面和采样画面突变。Python 可按需获取 RGB 图像和逐视频的批处理结果。保留 v0.2.0 的位置参数、默认命名、BGR 图像、旧版导入和退出码。帧率回退时按固定起点计算时间，避免累积偏差。
 
 ## 0.2.0 - 2027-01-01
 

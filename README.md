@@ -10,6 +10,8 @@ vidtoframes clip.mp4 --start-frame 30 --interval 15 --max-frames 3
 
 For a clip with at least 61 frames, this saves source frames **30, 45 and 60** as `frames/clip/frame_0000.jpg`, `frame_0001.jpg` and `frame_0002.jpg`. Both source indices and output numbering start at zero.
 
+This guide covers **1.0.0 source**. For v0.2.0 downloads see the [versioned guide](https://github.com/ame1973/VidToFrames/blob/v0.2.0/README.md). To try the new features, run `python -m pip install .` from this checkout.
+
 ## Download the CLI
 
 Download **one file** from **Assets** on the [latest release](https://github.com/ame1973/VidToFrames/releases/latest). Since v0.1.1, each executable includes Python and OpenCV. You can move it anywhere without an `_internal` directory.
@@ -84,6 +86,11 @@ You can also run `python video_to_frames.py` from the repository root with the s
 | `-i`, `--interval` | `10` | Distance in source frames between images. Use `1` for every frame |
 | `--interval-seconds` | Off | Positive time interval in seconds. Mutually exclusive with `-i` |
 | `--start-frame` | `0` | First source index to include |
+| `--info` | Off | Print JSON metadata for one file and exit |
+| `--start-seconds`, `--end-seconds` | Unset | Inclusive start, exclusive end in seconds |
+| `--frame-indices`, `--timestamps` | Unset | One increasing list of indices or times in seconds |
+| `--filename-template` | `frame_{index:04d}` | Filename without extension |
+| `--min-change`, `--scene-threshold` | Off | Choose one threshold in (0, 1] |
 | `--max-frames` | Unlimited | Positive limit on images saved per video |
 | `-f`, `--format` | `jpg` | `jpg` or `png` |
 | `--jpeg-quality` | `95` | JPEG quality from 0 to 100. Ignored for PNG |
@@ -142,7 +149,7 @@ The CLI shows a progress bar when standard error is a terminal. Use `--no-progre
 [############--------]  64% 386/600 frames ETA 00:00:02 192.8 fps
 ```
 
-The bar tracks **source frames read**, including skipped frames. The summary counts saved images. The estimate accounts for `--max-frames` and uses the reported FPS for timed sampling. It can vary with encoding speed and video metadata. When the source length is unknown or underestimated, only the frame count and speed are shown during processing. Completion is reported after all writes succeed.
+The bar tracks **source frames read**, including skipped frames. The summary counts saved images. The estimate accounts for `--max-frames` and uses the reported FPS for timed sampling. It can vary with encoding speed and video metadata. For explicit times, time ranges, change filters or unknown or underestimated lengths, only the frame count and speed are shown during processing. Completion is reported after all writes succeed.
 
 ### Name exported images
 
@@ -170,15 +177,19 @@ The reader advances sequentially and retrieves only selected frames. A bounded q
 
 ## Python API
 
-Starting in v0.2.0, use `vidtoframes` with Python 3.10+. Install from [PyPI](https://pypi.org/project/vidtoframes/) once listed, or download the matching wheel from [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) and install it locally.
+Use Python 3.10+ with NumPy and `opencv-python`. Install the checkout with `python -m pip install .`. For a released build, download a wheel from [GitHub Releases](https://github.com/ame1973/VidToFrames/releases) and install it with `python -m pip install ./filename.whl`, substituting the downloaded filename. Check the version with `python -m vidtoframes --version`.
 
-```sh
-python -m pip install vidtoframes==0.2.0
-# GitHub wheel
-python -m pip install ./vidtoframes-0.2.0-py3-none-any.whl
-```
+### 1.x compatibility
 
-To pin the PyPI version, add `"vidtoframes==0.2.0"` to `[project].dependencies` in `pyproject.toml`. The package uses NumPy and `opencv-python`.
+Import the functions below and `VideoInfo`, `VideoResult`, `VIDEO_EXTENSIONS` and `__version__` from the top-level package. The 1.x series preserves documented positional arguments, defaults, return values and CLI exit codes. New options are keyword-only. Use return values or JSON for automation. Progress and error text may change.
+
+| Function | Result |
+| --- | --- |
+| `iter_frames` | Stream of source indices and images |
+| `extract_frames` | Number of saved images for one video |
+| `process_video_directory` | Number of failed videos |
+| `iter_video_results` | One `VideoResult` per video |
+| `video_info` | A `VideoInfo` record |
 
 Existing `video_to_frames` imports still work. Run the CLI with `python -m vidtoframes` or `vidtoframes`.
 
