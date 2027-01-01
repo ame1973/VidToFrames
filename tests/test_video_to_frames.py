@@ -299,6 +299,29 @@ class ExtractionTests(unittest.TestCase):
             self.assertEqual(vtf.extract_frames(self.video, self.output, workers=1), 3)
             pool.assert_not_called()
 
+    def test_writer_limit_scales_with_raw_image_size(self):
+        self.assertEqual(core._write_limit(4, 1920 * 1080 * 3), 5)
+        self.assertEqual(core._write_limit(8, 3840 * 2160 * 3), 5)
+        self.assertEqual(core._write_limit(8, 7680 * 4320 * 3), 1)
+        self.assertEqual(core._write_limit(4, 200 * 1024**2), 1)
+
+    def test_large_frame_writer_releases_before_next_read(self):
+        # A strided view exercises the 8K input budget without allocating 95 MiB.
+        frame = np.broadcast_to(np.uint8(0), (4320, 7680, 3))
+        completed = []
+
+        def frames():
+            for i in range(3):
+                self.assertEqual(len(completed), i)
+                yield i, frame, None
+
+        def consume(path, image, params, resize):
+            completed.append(path)
+
+        with patch.object(core, "_write_image", consume):
+            count = core._save_frames(frames(), self.root, "jpg", 95, 8, None, None, "clip")
+        self.assertEqual(count, 3)
+
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
         cap = cv2.VideoCapture(str(self.video))

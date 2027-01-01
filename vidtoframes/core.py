@@ -295,6 +295,12 @@ def _validate_template(template):
     return "time_ms" in fields
 
 
+def _write_limit(workers, frame_bytes):
+    # Approximate the raw writer input budget for constant-size video.
+    # Always allow one image, even if the image alone exceeds the budget.
+    return min(workers + 1, max(1, (128 * 1024**2) // frame_bytes))
+
+
 def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize, template, stem):
     params = [cv2.IMWRITE_JPEG_QUALITY, jpeg_quality] if image_format == "jpg" else []
     count = 0
@@ -321,7 +327,8 @@ def _save_frames(frames, staging, image_format, jpeg_quality, workers, resize, t
                 task = pool.submit(_write_image, path, frame, params, resize)
                 task.add_done_callback(completed.put)
                 pending += 1
-                while pending >= workers + 1 or not completed.empty():
+                limit = _write_limit(workers, frame.nbytes)
+                while pending >= limit or not completed.empty():
                     completed.get().result()
                     pending -= 1
             count += 1

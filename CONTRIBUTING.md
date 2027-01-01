@@ -51,6 +51,8 @@ python -m benchmarks.compare sample.mp4 --scene-threshold 0.03 --interval 1
 
 Read-only runs consume the Python iterator. Scene runs compare a single writer with the requested writer count and verify source indices in filenames. The report includes stream metadata, median seconds and the range of measured times. Export runs also check image bytes and report total output size.
 
+For a memory check, generate a short 4K clip using `testsrc2=size=3840x2160:rate=30:duration=2` in the command above. Run `python -m vidtoframes sample.mp4 -i 1 -j 8 -o output-4k` in a fresh process. Compare peak working set or maximum RSS across versions on the same system. The 128 MiB estimate covers raw inputs held by writers, so decoder buffers and other allocations can take process memory above that figure. Unit tests exercise 8K scheduling with a strided view to keep CI memory usage low.
+
 Each implementation gets a warm-up and a fresh directory for every run. The script alternates the execution order and reports median elapsed times. File verification and cleanup happen outside the timer. Include versions, video properties, worker count and any unusual variation with your results. Performance depends on the decoder, CPU, storage and system load.
 
 ## Publish a release
