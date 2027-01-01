@@ -62,8 +62,17 @@ class Sampling:
         if not isinstance(self.targets, (tuple, range)):
             key = "timestamps" if self.timestamps is not None else "frame_indices"
             object.__setattr__(self, key, tuple(self.targets))
+        targets = self.targets
+        if isinstance(targets, range):
+            # A range is monotone. Its endpoints also cover singleton and
+            # descending ranges without visiting every intermediate value.
+            try:
+                size = len(targets)
+            except OverflowError as exc:
+                raise ValueError("too many targets") from exc
+            targets = (targets[0], targets[-1]) if size > 1 else (targets[0],)
         previous = -1
-        for target in self.targets:
+        for target in targets:
             if self.timestamps is not None:
                 _seconds(target, "timestamps")
             elif type(target) is not int or target < 0:

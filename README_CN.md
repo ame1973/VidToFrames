@@ -126,6 +126,8 @@ vidtoframes clip.mp4 --timestamps 0.25 1 3.5 -o timed
 
 Python 中使用下划线参数名，例如 `iter_frames("clip.mp4", timestamps=[0.25, 1, 3.5])`。时间从视频首帧算起，包含 `start_seconds`，不包含 `end_seconds`。按秒取样从指定时间起算，按帧取样从范围内首帧起算，默认间隔 10 帧。要取范围内全部帧请加 `-i 1`。起点只选一种单位。
 
+Python 中选择大量等间隔目标时，可用 `frame_indices=range(0, 1000000, 30)`，只校验首尾，无需创建列表。
+
 `frame_indices` 和 `timestamps` 只能选一个，列表必须非负、严格递增，不能与间隔或范围混用。命令行中把视频路径放在列表前面。多个时间点落在同一帧时只取一次。达到最后一个目标或 `max_frames` 上限后停止读取。目标越界或范围内没有帧会引发 `OSError`，迭代器已返回的帧仍可用，失败视频不会留下部分导出图片。
 
 ### 查看视频信息

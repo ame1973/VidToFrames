@@ -185,6 +185,24 @@ class ExtractionTests(unittest.TestCase):
             self.assertIn("cannot open", self.stderr.getvalue())
             self.assertEqual(self.stdout.getvalue(), "")
 
+    def test_target_ranges_validate_only_endpoints(self):
+        from vidtoframes import _sampling
+
+        with patch.object(_sampling, "_seconds", wraps=_sampling._seconds) as seconds:
+            frames = vtf.iter_frames(self.video, timestamps=range(1_000_000), max_frames=1)
+            self.assertEqual([i for i, _ in frames], [0])
+            self.assertEqual(seconds.call_count, 2)
+        indices = range(3, 1_000_000, 5)
+        frames = vtf.iter_frames(self.video, frame_indices=indices, max_frames=2)
+        self.assertEqual([i for i, _ in frames], [3, 8])
+        singleton = vtf.iter_frames(self.video, frame_indices=range(2, 1, -1))
+        self.assertEqual([i for i, _ in singleton], [2])
+        for invalid in (range(0), range(-1, 3), range(2, 0, -1), range(sys.maxsize + 1)):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                next(vtf.iter_frames("missing", frame_indices=invalid))
+        with self.assertRaises(ValueError):
+            next(vtf.iter_frames("missing", timestamps=range(0, 10**308, 10**307)))
+
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
         cap = cv2.VideoCapture(str(self.video))

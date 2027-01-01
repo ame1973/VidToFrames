@@ -126,6 +126,8 @@ vidtoframes clip.mp4 --timestamps 0.25 1 3.5 -o timed
 
 Use the same keywords in Python, e.g. `iter_frames("clip.mp4", timestamps=[0.25, 1, 3.5])`. A time range includes `start_seconds` and excludes `end_seconds`, measured from the first video frame. Time intervals start at the requested time. Frame intervals start at the first eligible frame and default to 10. Use `-i 1` for every frame in the range. Choose one start unit.
 
+For large selections in Python, use `frame_indices=range(0, 1000000, 30)` to validate only the endpoints and avoid building a list.
+
 Explicit `frame_indices` or `timestamps` must be strictly increasing and non-negative. Use one list without intervals or ranges. Put the input before the list. Times landing on one frame yield it once. Reading stops at the last target or `max_frames`. Unreachable targets or an empty range raise `OSError`. Already yielded frames remain available, but a failed export publishes no images for that video.
 
 ### Inspect a video
