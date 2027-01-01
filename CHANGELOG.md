@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 1.1.0
+
+- Reuse validated batch settings and collect completed writes without waiting for earlier images. Limit queued raw inputs by frame size.
+- Overlap preview generation and decoding on larger filtered exports. Keep comparisons ordered and preserve lazy reads and exact frame limits.
+- Retry short-lived Windows directory locks when publishing a new output directory.
+- Add a pixel-checked sparse seek benchmark. Production sampling remains sequential for accuracy on variable-rate input.
+
+- 批处理复用已校验的配置，按任务完成顺序释放写入位置，并根据画面大小限制写入队列。
+- 较大画面的筛选导出可并行生成预览图和解码，仍按源帧顺序比较。迭代器保持按需读取，达到数量限制时及时停止。
+- 在 Windows 上创建最终输出目录时遇到临时锁定会短暂重试。
+- 新增逐帧核对像素的稀疏定位基准。为保持变帧率视频的采样准确性，正式抽帧仍使用顺序读取。
+
 ## 1.0.1
 
 - Preflight overwrite targets and attempt rollback after failed replacements. Keep recoverable backups if restoration fails.
