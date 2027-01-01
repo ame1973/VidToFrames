@@ -17,7 +17,7 @@ Use a small synthetic clip or media you have permission to share. Remove private
 In an activated virtual environment at the repository root, install an editable copy and run the checks.
 
 ```sh
-python -m pip install -e . ruff
+python -m pip install -e . ruff==0.17.8
 python -m unittest discover -s tests -v
 ruff check vidtoframes video_to_frames.py tests benchmarks scripts
 ruff format --check vidtoframes video_to_frames.py tests benchmarks scripts
@@ -77,7 +77,7 @@ python -m pip install --only-binary=:all: -r scripts/requirements-build.txt
 python -m scripts.package
 ```
 
-The [build script](scripts/package.py) uses PyInstaller `--onefile` and embeds the project and Python licenses and dependency metadata. It copies only the executable to an empty directory, checks its version, decodes an H.264 MP4, verifies resized JPEG and PNG frames and checks that the executable leaves no files beside it. The tested file is in `artifacts/`. Set the executable bit with `chmod +x` after downloading it on macOS or Linux.
+The [build script](scripts/package.py) uses PyInstaller `--onefile` and embeds the project and Python licenses and dependency metadata. It copies only the executable to an empty directory, checks its version, reads JSON metadata and decodes an H.264 MP4. It verifies resized JPEGs, timestamped PNGs, change filtering and that the executable leaves no files beside it. The tested file is in `artifacts/`. Set the executable bit with `chmod +x` after downloading it on macOS or Linux.
 
 ## Submit a change
 
