@@ -255,7 +255,7 @@ def video_info(video_path: str | Path) -> VideoInfo:
 
 
 @contextmanager
-def _open_frames(video, options, progress=False, *, need_time=False, parallel=False):
+def _open_frames(video, options, progress=False, *, need_time=False, parallel=False, on_eof=None):
     with _capture(video) as cap:
         bar = None
         if progress:
@@ -277,7 +277,9 @@ def _open_frames(video, options, progress=False, *, need_time=False, parallel=Fa
                     options.max_frames,
                 )
             bar = _Progress(total)
-        frames = sample_frames(cap, options, bar, need_time=need_time, parallel=parallel)
+        frames = sample_frames(
+            cap, options, bar, need_time=need_time, parallel=parallel, on_eof=on_eof
+        )
         completed = False
         try:
             with closing(frames):
@@ -482,7 +484,7 @@ def _prepare_export(
     need_time = filename_template is not None and _validate_template(filename_template)
     resize = _Resize(width, height, resize_mode)
 
-    def export(video_path, output_dir):
+    def export(video_path, output_dir, *, announce=False):
         video = _video_path(video_path)
         if video.stem in {".", ".."}:
             raise OSError(f"Invalid video name: {video.name}")
@@ -492,8 +494,24 @@ def _prepare_export(
         if destination.exists() and not overwrite:
             raise FileExistsError(f"{destination} already exists. Use -o or --overwrite.")
 
+        short_read = None
+
+        def check_length(cap, received):
+            nonlocal short_read
+            try:
+                expected = cap.get(cv2.CAP_PROP_FRAME_COUNT)
+            except cv2.error:
+                return
+            if math.isfinite(expected) and int(expected) - received > max(2, expected * 0.05):
+                short_read = (received, int(expected))
+
         with _open_frames(
-            video, options, progress, need_time=need_time, parallel=workers > 1
+            video,
+            options,
+            progress,
+            need_time=need_time,
+            parallel=workers > 1,
+            on_eof=check_length if announce else None,
         ) as frames:
             destination.parent.mkdir(parents=True, exist_ok=True)
             # Stage on the same filesystem. Failed encodes leave old outputs intact.
@@ -514,7 +532,14 @@ def _prepare_export(
                     _replace_images(staging, destination)
                 else:
                     _publish_directory(staging, destination)
-            return count
+        if short_read:
+            received, expected = short_read
+            print(
+                f"Warning: {video} ended early. Read {received} of {expected} reported frames. "
+                f"Saved {count} images. Check the input or frame count.",
+                file=sys.stderr,
+            )
+        return count
 
     return export
 
@@ -559,7 +584,7 @@ def _batch_results(inputs, export, *, announce):
         try:
             if counts[str(target).casefold()] > 1:
                 raise FileExistsError(f"Multiple videos map to {target}. Rename one.")
-            saved = export(video, target.parent)
+            saved = export(video, target.parent, announce=announce)
         except (OSError, cv2.error) as exc:
             yield VideoResult(video, target, 0, str(exc))
         else:

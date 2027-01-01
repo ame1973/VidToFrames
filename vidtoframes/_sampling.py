@@ -129,7 +129,7 @@ class Clock:
         return timestamp - self.origin
 
 
-def _candidates(cap, options: Sampling, bar, need_time):
+def _candidates(cap, options: Sampling, bar, need_time, on_eof):
     """Yield (index, image, optional milliseconds), retrieving only matching frames."""
     targets = options.targets
     time_range = options.start_seconds is not None or options.end_seconds is not None
@@ -178,6 +178,11 @@ def _candidates(cap, options: Sampling, bar, need_time):
         yield index, frame, ms
         if targets is not None and cursor == len(targets):
             return
+    else:
+        # Only a failed grab indicates EOF. Reaching a time bound, limit or
+        # explicit target must never trigger the short-read diagnostic.
+        if anchor is not None and on_eof is not None:
+            on_eof(cap, index + 1)
     if targets is not None:
         raise OSError(f"Video ended before requested target {targets[cursor]}")
     if anchor is None:
@@ -213,9 +218,11 @@ def _previews(candidates, parallel):
         yield pending[0], pending[1].result()
 
 
-def sample_frames(cap, options: Sampling, bar=None, *, need_time=False, parallel=False):
+def sample_frames(
+    cap, options: Sampling, bar=None, *, need_time=False, parallel=False, on_eof=None
+):
     """Keep streaming and limited reads exact, even when filtering rejects frames."""
-    candidates = _candidates(cap, options, bar, need_time)
+    candidates = _candidates(cap, options, bar, need_time, on_eof)
     threshold = options.threshold
     if threshold is None:
         yield from candidates

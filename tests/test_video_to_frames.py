@@ -423,6 +423,55 @@ class ExtractionTests(unittest.TestCase):
             self.assertGreater(count, 1)
             pool.assert_not_called()
 
+    def test_cli_reports_short_reads_only_after_unexpected_eof(self):
+        for flags, length, warn in [
+            ([], 100, True),
+            (["--max-frames", "1"], 100, False),
+            (["--frame-indices", "1"], 100, False),
+            (["--end-seconds", "0.04"], 100, False),
+            (["--end-seconds", "3"], 100, True),
+            ([], float("nan"), False),
+            ([], 0, False),
+            ([], 6, False),
+        ]:
+            with (
+                self.subTest(flags=flags, length=length),
+                patch.object(cv2, "VideoCapture") as capture,
+            ):
+                cap = capture.return_value
+                cap.grab.side_effect = [True] * 4 + [False]
+                cap.get.side_effect = lambda key: (
+                    length if key == cv2.CAP_PROP_FRAME_COUNT else (cap.grab.call_count - 1) * 40
+                )
+                cap.retrieve.return_value = True, np.zeros((4, 4, 3), np.uint8)
+                self.assertEqual(
+                    self.cli(self.video, "-o", self.output, "--overwrite", "--no-progress", *flags),
+                    0,
+                )
+                self.assertEqual("ended early" in self.stderr.getvalue(), warn)
+                if warn:
+                    self.assertIn(
+                        "Read 4 of 100 reported frames. Saved 1 images", self.stderr.getvalue()
+                    )
+                self.assertEqual(len(list(self.dest.iterdir())), 1)
+
+    def test_truncated_avi_warns_and_preserves_decoded_images(self):
+        data = self.video.read_bytes()
+        # Cut between MJPEG chunks, leaving the original AVI header intact.
+        start = data.index(b"movi") + 4
+        for _ in range(10):
+            size = int.from_bytes(data[start + 4 : start + 8], "little")
+            start += 8 + size + size % 2
+        self.video.write_bytes(data[:start])
+        code = self.cli(self.video, "-o", self.output, "-i", 1, "--progress")
+        self.assertEqual(code, 0)
+        self.assertIn("Read 10 of 23 reported frames", self.stderr.getvalue())
+        self.assertEqual(len(list(self.dest.iterdir())), 10)
+        self.assertEqual(
+            self.cli(self.video, "-o", self.root / "missing", "--frame-indices", 0, 20), 1
+        )
+        self.assertFalse((self.root / "missing" / "clip").exists())
+
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
         cap = cv2.VideoCapture(str(self.video))
