@@ -116,6 +116,12 @@ Explicit `frame_indices` or `timestamps` must be strictly increasing and non-neg
 
 Run `vidtoframes clip.mp4 --info` for one JSON object or call `from vidtoframes import video_info` and `video_info("clip.mp4")` for a frozen `VideoInfo`. The fields are `width`, `height`, `fps`, `frame_count` and `duration_seconds` (frame count divided by FPS). Missing values are `null` in JSON or `None` in Python. This reads metadata without scanning frames or exporting images. Duration can be inaccurate for variable frame rates.
 
+### Filter repeated frames or find cuts
+
+Use `vidtoframes clip.mp4 -i 1 --min-change 0.03` to compare each candidate with the **last saved frame**. For abrupt changes try `vidtoframes clip.mp4 --scene-threshold 0.2`, which compares with the **previous candidate** and defaults to scanning every frame. Specifying an interval reduces work but can miss brief changes. Python accepts `min_change` or `scene_threshold`.
+
+Both modes keep the first candidate. Choose one threshold in (0, 1]. The score is the mean absolute channel difference of 32 × 32 color previews divided by 255. A score at least as high as the threshold passes. Motion or flashes can also trigger cuts. Filtering follows sampling, before resizing and the output limit. Both modes are off by default.
+
 ### Resizing
 
 Use `--width 640` or `--height 360` to scale proportionally, including upscaling. With both dimensions, choose a mode. The table shows a 1920 × 1080 source and a 640 × 640 target.

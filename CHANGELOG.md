@@ -8,6 +8,8 @@
 
 - Customize image filenames with source indices, output numbers, video names and timestamps.
 
+- Optionally filter near duplicates or sample abrupt visual changes with small color previews.
+
 ## 0.2.0 - 2027-01-01
 
 ### Python library / Python 依赖包

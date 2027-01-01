@@ -643,3 +643,58 @@ class ExtractionTests(unittest.TestCase):
             )
             cap.get.assert_not_called()
             self.assertTrue((self.dest / "1.jpg").is_file())
+
+    def test_change_comparison_uses_last_kept_or_previous_candidate(self):
+        values = [0, 0, 15, 30, 45, 180, 180, 0]
+        for options, expected in [
+            (dict(frame_interval=1, min_change=0.1), [0, 3, 5, 7]),
+            (dict(scene_threshold=0.1), [0, 5, 7]),
+        ]:
+            with self.subTest(options=options), patch.object(cv2, "VideoCapture") as capture:
+                cap = capture.return_value
+                cap.grab.side_effect = [True] * len(values) + [False]
+                cap.retrieve.side_effect = [
+                    (True, np.full((48, 64, 3), v, np.uint8)) for v in values
+                ]
+                indices = []
+                for i, image in vtf.iter_frames(self.video, **options):
+                    indices.append(i)
+                    image[:] = 255
+                self.assertEqual(indices, expected)
+
+    def test_change_filter_counts_only_outputs_and_handles_rejected_last_target(self):
+        self.assertEqual(
+            self.cli(
+                self.video,
+                "-i",
+                1,
+                "--min-change",
+                0.1,
+                "--max-frames",
+                3,
+                "--filename-template",
+                "{frame}",
+                "-o",
+                self.output,
+            ),
+            0,
+        )
+        self.assertEqual(sorted(p.name for p in self.dest.iterdir()), ["0.jpg", "3.jpg", "6.jpg"])
+        frames = vtf.iter_frames(self.video, frame_indices=[0, 1, 2], min_change=0.5)
+        self.assertEqual([i for i, _ in frames], [0])
+
+    def test_change_threshold_validation(self):
+        for opts in (
+            dict(min_change=0),
+            dict(scene_threshold=1.01),
+            dict(min_change=float("nan")),
+            dict(scene_threshold=0.1, min_change=0.2),
+        ):
+            with self.subTest(opts=opts), self.assertRaises(ValueError):
+                next(vtf.iter_frames(self.video, **opts))
+
+    def test_filters_are_opt_in(self):
+        with patch.object(cv2, "norm") as norm, patch.object(cv2, "resize") as resize:
+            self.assertEqual([i for i, _ in vtf.iter_frames(self.video)], [0, 10, 20])
+            norm.assert_not_called()
+            resize.assert_not_called()

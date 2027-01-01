@@ -23,8 +23,15 @@ class Sampling:
     end_seconds: float | None = None
     frame_indices: Sequence[int] | None = None
     timestamps: Sequence[float] | None = None
+    min_change: float | None = None
+    scene_threshold: float | None = None
 
     def __post_init__(self):
+        if self.min_change is not None and self.scene_threshold is not None:
+            raise ValueError("choose min-change or scene-threshold")
+        for value in (self.min_change, self.scene_threshold):
+            if value is not None and (type(value) not in (int, float) or not 0 < value <= 1):
+                raise ValueError("change thresholds must be greater than 0 and at most 1")
         modes = (self.frame_interval, self.interval_seconds, self.frame_indices, self.timestamps)
         if sum(mode is not None for mode in modes) > 1:
             raise ValueError("choose one interval, frame-indices or timestamps")
@@ -65,6 +72,14 @@ class Sampling:
     def targets(self):
         return self.frame_indices if self.frame_indices is not None else self.timestamps
 
+    @property
+    def threshold(self):
+        return self.min_change or self.scene_threshold
+
+    @property
+    def interval(self):
+        return self.frame_interval or (1 if self.scene_threshold is not None else 10)
+
 
 class Clock:
     """Normalize source times to frame zero and switch to FPS on broken timestamps."""
@@ -98,7 +113,7 @@ def sample_frames(cap, options: Sampling, bar=None, *, need_time=False):
     time_range = options.start_seconds is not None or options.end_seconds is not None
     timed = options.interval_seconds is not None
     clock = Clock() if need_time or time_range or timed or options.timestamps is not None else None
-    interval = options.frame_interval or 10
+    interval = options.interval
     period = max((options.interval_seconds or 0) * 1000, 1e-6)
     start = (options.start_seconds or 0) * 1000
     end = options.end_seconds * 1000 if options.end_seconds is not None else math.inf
@@ -106,6 +121,8 @@ def sample_frames(cap, options: Sampling, bar=None, *, need_time=False):
     deadline = 0
     index = -1
     cursor = 0
+    threshold = options.threshold
+    previous = None
     while cap.grab():
         index += 1
         if bar is not None:
@@ -141,7 +158,17 @@ def sample_frames(cap, options: Sampling, bar=None, *, need_time=False):
         ok, frame = cap.retrieve()
         if not ok or frame is None:
             raise OSError(f"Could not decode frame {index}")
-        yield index, frame, ms
+        keep = True
+        if threshold is not None:
+            # Keep one small reference, independent of user edits to yielded frames.
+            preview = cv2.resize(frame, (32, 32), interpolation=cv2.INTER_AREA)
+            if previous is not None:
+                delta = cv2.norm(preview, previous, cv2.NORM_L1) / (255 * preview.size)
+                keep = delta >= threshold
+            if keep or options.scene_threshold is not None:
+                previous = preview
+        if keep:
+            yield index, frame, ms
         if targets is not None and cursor == len(targets):
             return
     if targets is not None:

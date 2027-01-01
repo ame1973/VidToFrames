@@ -199,7 +199,9 @@ def _open_frames(video, options, progress=False, *, need_time=False):
     with _capture(video) as cap:
         bar = None
         if progress:
-            if options.targets is not None:
+            if options.threshold is not None:
+                total = None
+            elif options.targets is not None:
                 last = options.targets[
                     min(options.max_frames or len(options.targets), len(options.targets)) - 1
                 ]
@@ -210,7 +212,7 @@ def _open_frames(video, options, progress=False, *, need_time=False):
                 total = _estimated_frames(
                     cap,
                     options.start_frame,
-                    options.frame_interval or 10,
+                    options.interval,
                     options.interval_seconds,
                     options.max_frames,
                 )
@@ -296,6 +298,8 @@ def iter_frames(
     end_seconds: float | None = None,
     frame_indices: Sequence[int] | None = None,
     timestamps: Sequence[float] | None = None,
+    min_change: float | None = None,
+    scene_threshold: float | None = None,
     width: int | None = None,
     height: int | None = None,
     resize_mode: str = "fit",
@@ -316,6 +320,8 @@ def iter_frames(
         end_seconds,
         frame_indices,
         timestamps,
+        min_change,
+        scene_threshold,
     )
     resize = _Resize(width, height, resize_mode)
     with _open_frames(_video_path(video_path), options) as frames:
@@ -335,6 +341,8 @@ def extract_frames(
     end_seconds: float | None = None,
     frame_indices: Sequence[int] | None = None,
     timestamps: Sequence[float] | None = None,
+    min_change: float | None = None,
+    scene_threshold: float | None = None,
     image_format: str = "jpg",
     filename_template: str | None = None,
     jpeg_quality: int = 95,
@@ -361,6 +369,8 @@ def extract_frames(
         end_seconds,
         frame_indices,
         timestamps,
+        min_change,
+        scene_threshold,
     )
     _validate_options(image_format, jpeg_quality, workers)
     need_time = filename_template is not None and _validate_template(filename_template)

@@ -116,6 +116,12 @@ Python 中使用下划线参数名，例如 `iter_frames("clip.mp4", timestamps=
 
 运行 `vidtoframes clip.mp4 --info` 输出单个 JSON 对象，或在 Python 中用 `from vidtoframes import video_info` 导入后调用 `video_info("clip.mp4")` 获取只读的 `VideoInfo`。字段为 `width`、`height`、`fps`、`frame_count`、`duration_seconds`。不可用的值在 JSON 中为 `null`，在 Python 中为 `None`。只读元数据，不逐帧扫描或导出图片。时长由总帧数除以帧率估算，可变帧率视频可能有偏差。
 
+### 过滤重复画面或查找突变
+
+`vidtoframes clip.mp4 -i 1 --min-change 0.03` 将候选帧与**上一次输出的帧**对比，适合过滤重复画面。`vidtoframes clip.mp4 --scene-threshold 0.2` 与**上一个候选帧**对比，默认逐帧查找画面突变。指定间隔可减少计算，但可能错过短暂变化。Python 参数为 `min_change` 和 `scene_threshold`。
+
+两种模式默认关闭，只能选一种，都会保留首个候选帧。阈值大于 0 且不超过 1。程序将候选帧缩为 32 × 32 彩色预览图，各通道绝对差的均值除以 255 得到分数，达到阈值就保留。快速移动或闪光也可能触发。过滤在采样之后、输出缩放和数量限制之前进行。
+
 ### 调整图片尺寸
 
 只指定 `--width 640` 或 `--height 360` 时，图片会等比缩小或放大。同时指定宽高时可以选择缩放模式。以 1920 × 1080 的视频和 640 × 640 的目标尺寸为例。

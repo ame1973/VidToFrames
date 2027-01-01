@@ -51,6 +51,13 @@ def main(argv=None) -> int:
     sampling.add_argument("--timestamps", type=float, nargs="+", help="increasing times in seconds")
     parser.add_argument("--start-seconds", type=float, help="inclusive start in seconds")
     parser.add_argument("--end-seconds", type=float, help="exclusive end in seconds")
+    changes = parser.add_mutually_exclusive_group()
+    changes.add_argument("--min-change", type=float, help="minimum change since last output (0, 1]")
+    changes.add_argument(
+        "--scene-threshold",
+        type=float,
+        help="change from previous candidate (0, 1], defaults to scanning every frame",
+    )
     parser.add_argument(
         "--start-frame", type=int, default=0, help="first source frame (default: %(default)s)"
     )
@@ -109,6 +116,8 @@ def main(argv=None) -> int:
             end_seconds=args.end_seconds,
             frame_indices=args.frame_indices,
             timestamps=args.timestamps,
+            min_change=args.min_change,
+            scene_threshold=args.scene_threshold,
         )
         Sampling(**selection)
         _validate_options(args.format, args.jpeg_quality, args.workers)
