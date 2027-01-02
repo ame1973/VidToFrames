@@ -23,6 +23,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ._sampling import Clock, Sampling, sample_frames
+from ._seek import FrameIndex
 
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
 
@@ -260,7 +261,16 @@ def video_info(video_path: str | Path) -> VideoInfo:
 
 
 @contextmanager
-def _open_frames(video, options, progress=False, *, clock=None, parallel=False, on_eof=None):
+def _open_frames(
+    video, options, progress=False, *, clock=None, parallel=False, on_eof=None, frame_index=None
+):
+    if frame_index is not None:
+        if not isinstance(frame_index, FrameIndex) or options.frame_indices is None:
+            raise ValueError("provide a FrameIndex and explicit frame_indices")
+        if clock is None and not progress and options.threshold is None:
+            with closing(frame_index._read(video, options, _capture)) as frames:
+                yield frames
+            return
     with _capture(video) as cap:
         bar = None
         if progress:
@@ -391,11 +401,13 @@ def iter_frames(
     height: int | None = None,
     resize_mode: str = "fit",
     color_order: Literal["bgr", "rgb"] = "bgr",
+    frame_index: FrameIndex | None = None,
 ) -> Generator[tuple[int, NDArray[np.uint8]], None, None]:
     """Yield (source index, image) pairs in BGR order by default or RGB on request.
 
     Use [start_seconds, end_seconds) or strictly increasing absolute
     frame_indices or timestamps (seconds). Missing targets raise OSError.
+    Pass a reusable frame_index for verified repeated frame_indices reads.
     Sampling and resizing match extract_frames. Validation and opening happen
     on first iteration. Exhaust or close the generator to release the video.
     """
@@ -411,7 +423,9 @@ def iter_frames(
         min_change,
         scene_threshold,
     )
-    yield from _iter_images(video_path, options, width, height, resize_mode, color_order)
+    yield from _iter_images(
+        video_path, options, width, height, resize_mode, color_order, frame_index=frame_index
+    )
 
 
 def iter_frame_samples(
@@ -455,13 +469,17 @@ def iter_frame_samples(
     )
 
 
-def _iter_images(video_path, options, width, height, resize_mode, color_order, clock=None):
+def _iter_images(
+    video_path, options, width, height, resize_mode, color_order, clock=None, frame_index=None
+):
     resize = _Resize(width, height, resize_mode)
     if color_order not in ("bgr", "rgb"):
         raise ValueError("color_order must be bgr or rgb")
     # Iterator previews are synchronous, so the clock still belongs to
     # the yielded frame even when the change filter skipped candidates.
-    with _open_frames(_video_path(video_path), options, clock=clock) as frames:
+    with _open_frames(
+        _video_path(video_path), options, clock=clock, frame_index=frame_index
+    ) as frames:
         for index, frame, ms in frames:
             image = resize.apply(frame)
             if color_order == "rgb":
@@ -496,6 +514,7 @@ def extract_frames(
     workers: int = 4,
     overwrite: bool = False,
     progress: bool = False,
+    frame_index: FrameIndex | None = None,
 ) -> int:
     """Save sampled frames under output_dir/<stem> and return the image count.
 
@@ -503,6 +522,7 @@ def extract_frames(
     timestamps relative to start_frame. Optional width and height fit the
     image proportionally unless resize_mode is pad or stretch. Raise ValueError for
     invalid options and OSError or cv2.error for input/output failures.
+    Pass a reusable frame_index for verified repeated frame_indices reads.
     """
     export = _prepare_export(
         frame_interval,
@@ -525,7 +545,7 @@ def extract_frames(
         overwrite=overwrite,
         progress=progress,
     )
-    return export(video_path, output_dir)
+    return export(video_path, output_dir, frame_index=frame_index)
 
 
 def _prepare_export(
@@ -548,7 +568,7 @@ def _prepare_export(
     need_time = filename_template is not None and _validate_template(filename_template)
     resize = _Resize(width, height, resize_mode)
 
-    def export(video_path, output_dir, *, announce=False):
+    def export(video_path, output_dir, *, announce=False, frame_index=None):
         video = _video_path(video_path)
         if video.stem in {".", ".."}:
             raise OSError(f"Invalid video name: {video.name}")
@@ -576,6 +596,7 @@ def _prepare_export(
             clock=Clock() if need_time else None,
             parallel=workers > 1,
             on_eof=check_length if announce else None,
+            frame_index=frame_index,
         ) as frames:
             destination.parent.mkdir(parents=True, exist_ok=True)
             # Stage on the same filesystem. Failed encodes leave old outputs intact.

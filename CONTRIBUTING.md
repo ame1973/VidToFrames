@@ -61,7 +61,7 @@ Each implementation gets a warm-up and a fresh directory for every run. The scri
 python -m benchmarks.seek sample.mp4 15 120 285 --runs 3
 ```
 
-This experiment compares direct OpenCV seeks against sequential `iter_frames` on the same input. It checks decoded pixel hashes and shapes outside the timer and exits with an error on a mismatch. Try isolated late frames, clustered targets and both constant and variable frame rates. Matching pixels on one clip cannot establish accuracy on other inputs, especially when several frames are visually identical. The library always reads sequentially.
+This experiment compares direct OpenCV seeks against sequential `iter_frames` on the same input. It checks decoded pixel hashes and shapes outside the timer and exits with an error on a mismatch. Try isolated late frames, clustered targets and both constant and variable frame rates. Matching pixels on one clip cannot establish accuracy on other inputs, especially when several frames are visually identical. The default reader is sequential. The optional Python FrameIndex can verify repeated sparse reads against that reference.
 
 ## Publish a release
 

@@ -180,7 +180,7 @@ With `vidtoframes video -r`, `video/day1/clip.mp4` becomes `frames/day1/clip/fra
 
 ## Performance and troubleshooting
 
-The reader advances sequentially and retrieves only selected frames. A bounded queue lets image writers work alongside the reader. Each completed write frees a slot, while filenames retain sampling order. With change filtering, multiple writers and at least 230,400 pixels per frame, a background thread can prepare one preview while the reader advances. Comparisons stay in source order. The Python iterator, single-writer exports and exports with a frame limit keep synchronous previews to avoid reading ahead. Some codecs still need to decode intermediate frames. Large start indices can take time. For sparse requests, pass all increasing targets in one call so the video is scanned only once. Direct seeks can select the wrong frame on variable-rate inputs.
+By default the reader advances sequentially and retrieves only selected frames. A bounded queue lets image writers work alongside the reader. Each completed write frees a slot, while filenames retain sampling order. With change filtering, multiple writers and at least 230,400 pixels per frame, a background thread can prepare one preview while the reader advances. Comparisons stay in source order. The Python iterator, single-writer exports and exports with a frame limit keep synchronous previews to avoid reading ahead. Some codecs still need to decode intermediate frames. Large start indices can take time. For sparse requests, pass all increasing targets in one call so the video is scanned only once. Direct seeks can select the wrong frame on variable-rate inputs.
 
 - For fixed dimensions, the writer queue targets at most 128 MiB of raw input images and allows at least one frame. Decoding, previews, resizing and encoding require additional memory. For limited RAM, try `-j 1` or `-j 2`. More writers may help when image encoding dominates.
 - If no frames are saved, check the input path, video codec, output permissions and starting index. OpenCV can signal an early end of a damaged stream the same way as normal end of file. The CLI warns on stderr if input ends more than two frames and more than 5% short of the reported total. It keeps decoded images and the success status because metadata can be inaccurate. This cannot detect every damaged stream. Explicit unreachable targets still fail.
@@ -241,6 +241,25 @@ for sample in iter_frame_samples("clip.mp4", frame_indices=[0, 10, 20]):
 ```
 
 Added in 1.2.0. Each `FrameSample` reports milliseconds since source frame zero. `timestamp` uses the decoder clock. If it stops advancing, `fps` marks estimates from the last valid time. Without either source, frame-based requests return `None` and `unavailable`. Time-based requests still raise `OSError` if no clock is available. Options and generator lifetime match `iter_frames`. Use that simpler iterator to skip clock queries when selecting by frame number.
+
+### Repeat sparse reads with verified seeks
+
+```python
+from vidtoframes import FrameIndex, extract_frames, iter_frames
+
+index = FrameIndex()
+targets = [1700, 1701, 1704, 1711]
+for number, preview in iter_frames("clip.mp4", frame_indices=targets, frame_index=index, width=320):
+    print(number, preview.shape)
+
+extract_frames("clip.mp4", "full", frame_indices=targets, frame_index=index, image_format="png")
+```
+
+In 1.2.0, pass the same in-memory `FrameIndex` to reuse a completed sequential read for an unchanged local file. It retains one selection of fingerprints, with no saved images or index file. Exhaust the first iterator. Repeating those indices or a sparse subset can skip long gaps. Keep the file unchanged during each call.
+
+The reader hashes the entire file and checks each target's reported time, shape, data type and SHA-256 of decoded BGR pixels **before** resizing or converting colors. It buffers the entire candidate batch before returning the first frame. If a jump fails or any check disagrees, it discards the batch and reopens the video for sequential reading. Frame numbers reported by a backend alone cannot confirm a match.
+
+Use this option with explicit `frame_indices` only. It targets up to 64 images totaling at most 128 MiB of raw pixels with at least one gap of 120 skipped frames. Change filters, progress reporting and `{time_ms}` filenames use sequential reads. The first pass, full-file hashing and fallbacks can cost more than a plain scan. The CLI and calls without an index keep their single-pass behavior.
 
 ### Export images
 

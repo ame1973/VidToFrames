@@ -1,5 +1,6 @@
 """Sample local videos or export numbered images with OpenCV."""
 
+from ._seek import FrameIndex
 from .core import (
     VIDEO_EXTENSIONS,
     FrameSample,
@@ -17,6 +18,7 @@ __version__ = "1.1.1"
 
 __all__ = [
     "VIDEO_EXTENSIONS",
+    "FrameIndex",
     "FrameSample",
     "VideoInfo",
     "VideoResult",
