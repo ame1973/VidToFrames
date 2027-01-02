@@ -467,10 +467,21 @@ class ExtractionTests(unittest.TestCase):
             size = int.from_bytes(data[start + 4 : start + 8], "little")
             start += 8 + size + size % 2
         self.video.write_bytes(data[:start])
+        # Some readers require the trailing idx1 chunk even to open an AVI.
+        cap = cv2.VideoCapture(str(self.video))
+        try:
+            opened = cap.isOpened()
+        finally:
+            cap.release()
         code = self.cli(self.video, "-o", self.output, "-i", 1, "--progress")
-        self.assertEqual(code, 0)
-        self.assertIn("Read 10 of 23 reported frames", self.stderr.getvalue())
-        self.assertEqual(len(list(self.dest.iterdir())), 10)
+        if opened:
+            self.assertEqual(code, 0)
+            self.assertIn("Read 10 of 23 reported frames", self.stderr.getvalue())
+            self.assertEqual(len(list(self.dest.iterdir())), 10)
+        else:
+            self.assertEqual(code, 1)
+            self.assertFalse(self.dest.exists())
+            self.assertNotIn("ended early", self.stderr.getvalue())
         self.assertEqual(
             self.cli(self.video, "-o", self.root / "missing", "--frame-indices", 0, 20), 1
         )
