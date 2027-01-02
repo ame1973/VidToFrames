@@ -61,7 +61,9 @@ Each implementation gets a warm-up and a fresh directory for every run. The scri
 python -m benchmarks.seek sample.mp4 15 120 285 --runs 3
 ```
 
-This experiment compares direct OpenCV seeks against sequential `iter_frames` on the same input. It checks decoded pixel hashes and shapes outside the timer and exits with an error on a mismatch. Try isolated late frames, clustered targets and both constant and variable frame rates. Matching pixels on one clip cannot establish accuracy on other inputs, especially when several frames are visually identical. The default reader is sequential. The optional Python FrameIndex can verify repeated sparse reads against that reference.
+The default compares sequential reads, building a fresh `FrameIndex` and reusing one after warm-up. It reports median times and counts verified jumps, fallbacks and sequential reads. Timing includes production verification and fallback. A separate check of order, count, shape, dtype and decoded pixel hashes runs outside the timer. A mismatch stops the benchmark before any speedup is reported.
+
+Use `--mode direct` to diagnose unverified OpenCV frame seeks. Use `--mode packets` for a benchmark-only FFmpeg raw packet timeline with grouped seeks, predecessor checks and sequential fallback. This experiment stores timestamps for the whole video and buffers the targets. Try small groups near the start and end of both constant and variable frame rate videos. Packet counts and timestamps cannot establish decoded frame numbers, especially after edits or dropped frames. Only the benchmark has an independent sequential reference for a first read.
 
 ## Publish a release
 
