@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 1.2.0
+
+- Add `iter_frame_samples` and `FrameSample` for source indices, relative milliseconds, time sources and images.
+- Reuse an optional Python `FrameIndex` for repeated sparse reads and exports. Verify the file and all decoded frames against a sequential pass before returning any seek results. Default and CLI reads stay sequential.
+- Use recorded times to guide variable-rate seeks. Add real cut and variable-rate regressions and distinguish first reads, verified repeats and packet experiments in the benchmark.
+
+- 新增 `iter_frame_samples` 与 `FrameSample`，返回源帧号、相对毫秒、时间来源和图像。
+- 在 Python 中复用可选的 `FrameIndex`，加速重复读取或导出稀疏帧。与首次顺序读取的参考核对源文件及整批帧后才返回定位结果。默认读取及命令行保持顺序解码。
+- 利用记录时间辅助变帧率定位。新增真实剪切与变帧率回归，基准分别测量首次读取、重复定位和压缩包索引实验。
+
 ## 1.1.1
 
 - Warn after a substantial short read while keeping successfully exported images. Unreachable explicit targets still fail.

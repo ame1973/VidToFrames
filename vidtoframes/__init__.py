@@ -14,7 +14,7 @@ from .core import (
     video_info,
 )
 
-__version__ = "1.1.1"
+__version__ = "1.2.0"
 
 __all__ = [
     "VIDEO_EXTENSIONS",
