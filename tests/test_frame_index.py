@@ -38,7 +38,7 @@ class FrameIndexTests(unittest.TestCase):
 
         cap.set.side_effect = seek
         cap.grab.side_effect = grab
-        cap.get.side_effect = lambda key: position * 40
+        cap.get.side_effect = lambda key: 25 if key == cv2.CAP_PROP_FPS else position * 40
         cap.retrieve.side_effect = lambda: (
             True,
             np.full((2, 3, 3), (position + offset) % 256, np.uint8),
@@ -81,6 +81,32 @@ class FrameIndexTests(unittest.TestCase):
             subset.grab.assert_called_once()
             subset.release.assert_called_once()
 
+    def test_variable_rate_preroll_requires_exact_time_and_pixels(self):
+        self.record()
+        for outcome in ("hit", "overshoot", "stalled", "pixels"):
+            with self.subTest(outcome=outcome):
+                cap, scan = self.capture(), self.capture()
+                cap.set.side_effect = None
+                cap.set.return_value = True
+                # The stored frame is at 5200 ms but the average implies 4333 ms.
+                readings = [30, 5100, 5160, 5200, 5200]
+                if outcome == "overshoot":
+                    readings = [30, 5240]
+                if outcome == "stalled":
+                    readings = [30] + [5100] * 120
+                cap.get.side_effect = readings
+                cap.retrieve.side_effect = None
+                cap.retrieve.return_value = (
+                    True,
+                    np.full((2, 3, 3), 131 if outcome == "pixels" else 130, np.uint8),
+                )
+                with patch.object(cv2, "VideoCapture", side_effect=[cap, scan]):
+                    image = list(self.read(frame_indices=[130]))[0][1]
+                self.assertTrue((image == 130).all())
+                cap.set.assert_called_once_with(cv2.CAP_PROP_POS_MSEC, 5100)
+                self.assertEqual(scan.grab.call_count, 0 if outcome == "hit" else 131)
+                cap.release.assert_called_once()
+
     def test_failed_batch_reopens_before_first_yield(self):
         self.record()
         for fault in ("pixels", "shape", "timestamp", "missing", "rejected", "exception", "eof"):
@@ -100,7 +126,7 @@ class FrameIndexTests(unittest.TestCase):
                         (fault != "missing", last),
                     ]
                 elif fault == "timestamp":
-                    candidate.get.side_effect = [5200, 5280, 12401]
+                    candidate.get.side_effect = [25, 5200, 5280, 25, 12401]
                 elif fault == "rejected":
                     candidate.set.side_effect = [False]
                 elif fault == "exception":

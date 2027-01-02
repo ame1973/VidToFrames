@@ -47,6 +47,24 @@ def _signature(cap, image):
     return ms, image.shape, image.dtype.str, sha256(np.ascontiguousarray(image)).digest()
 
 
+def _jump(cap, index, ms):
+    """Grab a candidate. Timing only guides the seek, never acceptance."""
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    if np.isfinite(fps) and fps > 0 and abs(ms * fps / 1000 - index) > 2:
+        # The average frame rate predicts a different position. Allow a
+        # short preroll and bound work even on stalled or broken clocks.
+        if not cap.set(cv2.CAP_PROP_POS_MSEC, max(0, ms - 100)):
+            return False
+        for _ in range(_MIN_SKIP):
+            if not cap.grab():
+                return False
+            current = cap.get(cv2.CAP_PROP_POS_MSEC)
+            if not np.isfinite(current) or current >= ms:
+                return current == ms
+        return False
+    return cap.set(cv2.CAP_PROP_POS_FRAMES, index) and cap.grab()
+
+
 def _seek(cap, targets, reference):
     # set() can succeed at the wrong frame. Validate the whole batch before
     # releasing any pixels to the caller, including frames after a short gap.
@@ -55,13 +73,13 @@ def _seek(cap, targets, reference):
     remaining = _MAX_BYTES
     for index in targets:
         if index - position >= _MIN_SKIP:
-            if not cap.set(cv2.CAP_PROP_POS_FRAMES, index):
+            if not _jump(cap, index, reference[index][0]):
                 return None
-            position = index
-        while position <= index:
-            if not cap.grab():
-                return None
-            position += 1
+        else:
+            for _ in range(position, index + 1):
+                if not cap.grab():
+                    return None
+        position = index + 1
         ok, image = cap.retrieve()
         if not ok or image is None or image.nbytes > remaining:
             return None

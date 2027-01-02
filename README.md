@@ -257,7 +257,7 @@ extract_frames("clip.mp4", "full", frame_indices=targets, frame_index=index, ima
 
 In 1.2.0, pass the same in-memory `FrameIndex` to reuse a completed sequential read for an unchanged local file. It retains one selection of fingerprints, with no saved images or index file. Exhaust the first iterator. Repeating those indices or a sparse subset can skip long gaps. Keep the file unchanged during each call.
 
-The reader hashes the entire file and checks each target's reported time, shape, data type and SHA-256 of decoded BGR pixels **before** resizing or converting colors. It buffers the entire candidate batch before returning the first frame. If a jump fails or any check disagrees, it discards the batch and reopens the video for sequential reading. Frame numbers reported by a backend alone cannot confirm a match.
+If the average frame rate predicts the wrong position, the reader can seek just before the recorded time and advance to the target. The reader hashes the entire file and checks each target's reported time, shape, data type and SHA-256 of decoded BGR pixels **before** resizing or converting colors. It buffers the entire candidate batch before returning the first frame. If a jump fails or any check disagrees, it discards the batch and reopens the video for sequential reading. Frame numbers reported by a backend alone cannot confirm a match.
 
 Use this option with explicit `frame_indices` only. It targets up to 64 images totaling at most 128 MiB of raw pixels with at least one gap of 120 skipped frames. Change filters, progress reporting and `{time_ms}` filenames use sequential reads. The first pass, full-file hashing and fallbacks can cost more than a plain scan. The CLI and calls without an index keep their single-pass behavior.
 
