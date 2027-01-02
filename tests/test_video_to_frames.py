@@ -676,7 +676,25 @@ class ExtractionTests(unittest.TestCase):
             check=True,
             timeout=30,
         )
-        self.assert_sparse_reads(cut, [300, 301, 482])
+        targets = [300, 301, 482]
+        # A non-keyframe start can end decoding before the next keyframe
+        # on some backends. Establish reachability independently of our API.
+        cap = cv2.VideoCapture(str(cut))
+        try:
+            reachable = all(cap.grab() for _ in range(targets[-1] + 1))
+        finally:
+            cap.release()
+        if reachable:
+            self.assert_sparse_reads(cut, targets)
+        else:
+            options = dict(frame_indices=targets, frame_index=vtf.FrameIndex())
+            with self.assertRaises(OSError):
+                list(vtf.iter_frames(cut, **options))
+            with self.assertRaises(OSError):
+                vtf.extract_frames(cut, self.output, **options)
+            self.assertFalse((self.output / cut.stem).exists())
+            # Still exercise real sparse reads on the original intact video.
+            self.assert_sparse_reads(clip, targets)
 
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
