@@ -547,6 +547,126 @@ class ExtractionTests(unittest.TestCase):
                     self.assertEqual((sample.time_ms, sample.time_source), (None, "unavailable"))
                 cap.release.assert_called_once()
 
+    def assert_sparse_reads(self, clip, targets):
+        expected = list(vtf.iter_frames(clip, frame_indices=targets))
+        index = vtf.FrameIndex()
+        for _ in range(2):
+            actual = list(vtf.iter_frames(clip, frame_indices=targets, frame_index=index))
+            self.assertEqual([i for i, _ in actual], targets)
+            for (_, image), (_, ref) in zip(actual, expected, strict=True):
+                np.testing.assert_array_equal(image, ref)
+        count = vtf.extract_frames(
+            clip,
+            self.output,
+            frame_indices=targets,
+            frame_index=index,
+            image_format="png",
+            filename_template="{frame}",
+        )
+        self.assertEqual(count, len(targets))
+        for i, image in expected:
+            np.testing.assert_array_equal(
+                cv2.imread(str(self.output / clip.stem / f"{i}.png")), image
+            )
+
+    def test_real_seek_with_misleading_average_frame_rate(self):
+        # Keep the 30 fps average while alternating 30, 60, 30, 15 and 30 fps.
+        # Position and nominal time can both look right on a wrong direct seek.
+        ffmpeg = self.ffmpeg_executable()
+        clip = self.root / "variable.mp4"
+        subprocess.run(
+            [
+                ffmpeg,
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=96x64:rate=60:duration=60",
+                "-vf",
+                "select='if(between(n,600,959),1,if(between(n,1920,2639),not(mod(n,4)),not(mod(n,2))))'",
+                "-fps_mode",
+                "vfr",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-sc_threshold",
+                "0",
+                "-g",
+                "60",
+                "-video_track_timescale",
+                "15360",
+                str(clip),
+            ],
+            check=True,
+            timeout=60,
+        )
+        equal = self.root / "equal.mp4"
+        subprocess.run(
+            [
+                ffmpeg,
+                "-loglevel",
+                "error",
+                "-i",
+                str(clip),
+                "-c:v",
+                "copy",
+                "-bsf:v",
+                "setts=pts=PTS:dts=DTS:duration=512",
+                str(equal),
+            ],
+            check=True,
+            timeout=30,
+        )
+        self.assertAlmostEqual(vtf.video_info(equal).fps, 30, delta=0.05)
+        self.assert_sparse_reads(equal, [0, 600, 750, 900, 1799])
+
+    def test_real_seek_after_non_keyframe_cut(self):
+        ffmpeg = self.ffmpeg_executable()
+        clip = self.root / "long.mp4"
+        cut = self.root / "cut.mp4"
+        subprocess.run(
+            [
+                ffmpeg,
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=96x64:rate=30:duration=21",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-sc_threshold",
+                "0",
+                "-g",
+                "60",
+                str(clip),
+            ],
+            check=True,
+            timeout=30,
+        )
+        subprocess.run(
+            [
+                ffmpeg,
+                "-loglevel",
+                "error",
+                "-i",
+                str(clip),
+                "-ss",
+                "3.9",
+                "-c:v",
+                "copy",
+                "-copyinkf",
+                str(cut),
+            ],
+            check=True,
+            timeout=30,
+        )
+        self.assert_sparse_reads(cut, [300, 301, 482])
+
     def test_defaults_match_original_read_and_write(self):
         self.assertEqual(vtf.extract_frames(self.video, self.output), 3)
         cap = cv2.VideoCapture(str(self.video))
